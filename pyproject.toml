@@ -1,0 +1,25 @@
+[project]
+name = "qualitymetrics"
+version = "0.1.0"
+description = "QualityMetrics: a clinical quality-metric copilot. Plain-English metric -> approved spec -> guarded SQL -> chart."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "openai-agents[litellm]>=0.24",
+    "google-cloud-aiplatform>=1.40.0",
+    "google-cloud-storage>=2.14",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2",
+    "duckdb>=1.1",
+    "sqlglot>=26",
+    "rapidfuzz>=3",
+    "langfuse>=3",
+    "openinference-instrumentation-openai-agents>=0.1",
+    "python-dotenv>=1.0",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

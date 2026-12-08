@@ -1,0 +1,26 @@
+# secrets
+.env
+*.json.key
+*service-account*.json
+.claude/settings.local.json
+
+# data
+data/raw/
+tools/
+output/
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# os
+.DS_Store
+
+# large / not ours to publish
+data/*.duckdb
+data/*.duckdb.wal
+Final Project_ Capstone Agent.pdf
+QualityLens_Claude_Code_Brief.md
+NOTES_FOR_DESIGN.md

@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QualityMetrics</title>
+<script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
+<style>
+  :root { --ink:#1b1f24; --muted:#5d6672; --line:#dfe3e8; --bg:#f6f7f9; --card:#fff; --accent:#2f6fdf;
+          --ok:#1f8a4c; --warn:#b26b00; --bad:#c23b32; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+         color:var(--ink); background:var(--bg); }
+  header { background:var(--card); border-bottom:1px solid var(--line); padding:14px 24px;
+           display:flex; align-items:center; gap:16px; }
+  header h1 { font-size:18px; margin:0; }
+  header .tag { color:var(--muted); font-size:13px; }
+  header .key { margin-left:auto; display:flex; gap:6px; align-items:center; font-size:13px; color:var(--muted); }
+  header .key input { width:120px; }
+  main { max-width:980px; margin:24px auto; padding:0 16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
+  textarea, input { font:inherit; border:1px solid var(--line); border-radius:6px; padding:8px 10px; width:100%; }
+  textarea { min-height:64px; resize:vertical; }
+  button { font:inherit; border:1px solid var(--line); background:var(--card); border-radius:6px;
+           padding:7px 14px; cursor:pointer; }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.ok { background:var(--ok); border-color:var(--ok); color:#fff; }
+  button.danger { color:var(--bad); }
+  button:disabled { opacity:.5; cursor:wait; }
+  .row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .examples button { font-size:13px; padding:4px 10px; color:var(--muted); }
+  h2 { font-size:16px; margin:0 0 10px; }
+  h3 { font-size:13px; text-transform:uppercase; letter-spacing:.04em; color:var(--muted); margin:16px 0 6px; }
+  .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:#eef2f7; color:var(--muted); }
+  .pill.ready { background:#e6f4ec; color:var(--ok); } .pill.refused { background:#fbeceb; color:var(--bad); }
+  .pill.needs_clarification { background:#fff4e0; color:var(--warn); }
+  table { border-collapse:collapse; width:100%; font-size:14px; }
+  th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-weight:600; font-size:13px; }
+  td.num { text-align:right; font-variant-numeric:tabular-nums; }
+  .masked { color:var(--muted); font-style:italic; }
+  ul { margin:4px 0; padding-left:20px; }
+  .msg { padding:10px 12px; border-radius:6px; background:#eef2f7; margin:8px 0; }
+  .msg.bad { background:#fbeceb; color:var(--bad); } .msg.warn { background:#fff4e0; }
+  .big { font-size:34px; font-weight:700; } .muted { color:var(--muted); font-size:13px; }
+  pre { background:#f2f4f7; padding:10px; border-radius:6px; overflow:auto; font-size:12.5px; white-space:pre-wrap; }
+  details summary { cursor:pointer; color:var(--muted); font-size:13px; margin-top:8px; }
+  code { font-size:12.5px; background:#f2f4f7; padding:1px 4px; border-radius:3px; }
+  .hidden { display:none; }
+  #chart { width:100%; }
+</style>
+</head>
+<body>
+<header>
+  <h1>QualityMetrics</h1>
+  <span class="tag">Describe a quality metric. Approve the definition. Get the number.</span>
+  <label class="key">Demo key <input id="key" type="password" autocomplete="off"></label>
+</header>
+
+<main>
+  <section class="card">
+    <h2>1. Describe the metric</h2>
+    <textarea id="question" placeholder="e.g. What % of diabetic patients had an A1c test in the last 12 months, by payer?"></textarea>
+    <div class="row" style="margin-top:8px">
+      <button class="primary" id="ask">Draft the spec</button>
+      <span class="examples row">
+        <button data-q="What % of diabetic patients had an A1c test in the last 12 months, by payer?">A1c testing by payer</button>
+        <button data-q="Percent of hypertensive patients with uncontrolled blood pressure, by age band">Uncontrolled BP</button>
+        <button data-q="Flu vaccination rate among patients 65 and older in the last 12 months, by gender">Flu shots 65+</button>
+        <button data-q="Show me the names of patients with uncontrolled hypertension.">Patient names</button>
+      </span>
+    </div>
+    <div id="askStatus" class="muted" style="margin-top:6px"></div>
+  </section>
+
+  <section class="card hidden" id="specCard">
+    <h2>2. Review the definition <span id="specStatus" class="pill"></span></h2>
+    <div id="specMsg"></div>
+    <div id="specBody"></div>
+    <div class="row" style="margin-top:14px" id="specActions">
+      <button class="ok" id="approve">Approve &amp; run</button>
+      <button id="editBtn">Edit</button>
+      <button class="danger" id="reject">Reject</button>
+      <span class="muted" id="specMeta"></span>
+    </div>
+    <div id="editBox" class="hidden" style="margin-top:10px">
+      <textarea id="feedback" placeholder="What should change? e.g. 'Only adults 18-75', 'Use A1c > 9% instead', 'group by gender'"></textarea>
+      <div class="row" style="margin-top:6px"><button class="primary" id="sendEdit">Revise spec</button></div>
+    </div>
+  </section>
+
+  <section class="card hidden" id="resultCard">
+    <h2>3. Result</h2>
+    <div id="resultBody"></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = { question: "", spec: null, edited: false };
+
+$("key").value = localStorage.getItem("qm_key") || new URLSearchParams(location.search).get("key") || "";
+$("key").addEventListener("change", () => localStorage.setItem("qm_key", $("key").value));
+document.querySelectorAll(".examples button").forEach(b => b.onclick = () => { $("question").value = b.dataset.q; });
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+async function api(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Demo-Key": $("key").value },
+                                body: JSON.stringify(body) });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
+  return data;
+}
+
+function busy(btn, on, label) { btn.disabled = on; if (label) btn.textContent = label; }
+
+function timer(el, text) {
+  const t0 = Date.now();
+  el.textContent = text;
+  const h = setInterval(() => el.textContent = `${text} ${Math.round((Date.now() - t0) / 1000)}s`, 1000);
+  return () => clearInterval(h);
+}
+
+$("ask").onclick = async () => {
+  const q = $("question").value.trim();
+  if (!q) return;
+  state = { question: q, spec: null, edited: false, session_id: crypto.randomUUID() };
+  $("resultCard").classList.add("hidden");
+  await draft({ question: q, session_id: state.session_id }, $("ask"));
+};
+
+$("sendEdit").onclick = async () => {
+  const fb = $("feedback").value.trim();
+  if (!fb) return;
+  state.edited = true;
+  await draft({ question: state.question, feedback: fb, previous_spec: state.spec, session_id: state.session_id }, $("sendEdit"));
+  $("feedback").value = ""; $("editBox").classList.add("hidden");
+};
+
+async function draft(body, btn) {
+  busy(btn, true);
+  const stop = timer($("askStatus"), "Drafting the spec (looking up codes)…");
+  try {
+    const d = await api("/api/spec", body);
+    state.spec = d.spec;
+    renderSpec(d);
+    $("askStatus").textContent = "";
+  } catch (e) {
+    $("askStatus").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`;
+  } finally { stop(); busy(btn, false); }
+}
+
+function crit(c, spec) {
+  const vf = c.value_filter ? ` <code>${esc(c.value_filter.op)} ${esc(c.value_filter.value)}${c.value_filter.units ? " " + esc(c.value_filter.units) : ""}</code>` : "";
+  const timing = { active_in_period: "active during the period", during_period: "during the period",
+                   most_recent_in_period: "most recent value in the period", ever_before_end: "any time before the period end" }[c.timing] || c.timing;
+  return `<li>${esc(c.description)}${vf} <span class="muted">(${esc(c.concept)}; ${timing})</span></li>`;
+}
+
+function renderSpec(d) {
+  const s = d.spec;
+  $("specCard").classList.remove("hidden");
+  $("specStatus").className = "pill " + s.status;
+  $("specStatus").textContent = s.status.replace("_", " ");
+  const cls = s.status === "refused" ? "msg bad" : s.status === "needs_clarification" ? "msg warn" : "msg";
+  $("specMsg").innerHTML = `<div class="${cls}">${esc(s.message)}</div>` +
+    (d.problems && d.problems.length ? `<div class="msg bad">Validation: ${d.problems.map(esc).join("; ")}</div>` : "");
+
+  const ages = (s.age_min != null || s.age_max != null) ? ` Ages ${s.age_min ?? 0}–${s.age_max ?? "any"}.` : "";
+  let html = "";
+  if (s.denominator.length || s.codes_used.length) {
+    html += `<h3>Metric</h3><b>${esc(s.name)}</b>
+      <h3>Population (denominator)</h3>${esc(s.population)}${ages}${s.alive_at_period_end ? " Alive at period end." : ""}${s.require_encounter_in_period ? " At least one visit in the period." : ""}
+      <ul>${s.denominator.map(c => crit(c, s)).join("") || "<li class='muted'>no diagnosis criteria (population measure)</li>"}</ul>
+      <h3>Counted (numerator) — ${s.numerator_match === "any" ? "ANY of" : "ALL of"}</h3>
+      <ul>${s.numerator.map(c => crit(c, s)).join("") || "<li class='muted'>none</li>"}</ul>
+      <h3>Exclusions</h3><ul>${s.exclusions.map(c => crit(c, s)).join("") || "<li class='muted'>none</li>"}</ul>
+      <h3>Period &amp; grouping</h3>${esc(s.period_start)} to ${esc(s.period_end)} (end exclusive) · grouped by <b>${esc(s.grouping)}</b>
+      <h3>Codes</h3><table><tr><th>Concept</th><th>Table</th><th>System</th><th>Codes</th></tr>
+      ${s.codes_used.map(cs => `<tr><td>${esc(cs.concept)}</td><td>${esc(cs.table)}</td><td>${esc(cs.system)}</td>
+        <td>${cs.codes.map((c, i) => `<code>${esc(c)}</code> ${esc(cs.descriptions[i] || "")}`).join("<br>")}</td></tr>`).join("")}</table>
+      <h3>Assumptions</h3><ul>${s.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>`;
+  }
+  $("specBody").innerHTML = html;
+  $("specMeta").textContent = `${(d.elapsed_ms / 1000).toFixed(1)}s · ${d.usage.input_tokens + d.usage.output_tokens} tokens`;
+
+  const ready = s.status === "ready" && !(d.problems && d.problems.length);
+  $("approve").classList.toggle("hidden", !ready);
+  $("approve").textContent = "Approve & run";
+  if (s.status === "refused" && s.denominator.length) {
+    $("approve").classList.remove("hidden");
+    $("approve").textContent = "Use the aggregate version instead";
+  }
+}
+
+$("approve").onclick = async () => {
+  const spec = { ...state.spec };
+  if (spec.status === "refused") {  // analyst explicitly accepts the aggregate alternative
+    spec.status = "ready"; state.spec = spec; state.edited = true;
+    renderSpec({ spec, problems: [], usage: { input_tokens: 0, output_tokens: 0 }, elapsed_ms: 0 });
+    return;
+  }
+  busy($("approve"), true);
+  $("resultCard").classList.remove("hidden");
+  const stop = timer($("resultBody"), "Writing SQL, checking it against the guardrail, running it…");
+  try {
+    const d = await api("/api/run", { question: state.question, spec, approved: true, edited: state.edited, session_id: state.session_id });
+    stop(); renderResult(d);
+  } catch (e) {
+    stop(); $("resultBody").innerHTML = `<div class="msg bad">${esc(e.message)}</div>`;
+  } finally { busy($("approve"), false); }
+};
+
+$("editBtn").onclick = () => $("editBox").classList.toggle("hidden");
+$("reject").onclick = async () => {
+  if (state.spec) api("/api/run", { question: state.question, spec: state.spec, approved: false, session_id: state.session_id }).catch(() => {});
+  $("specCard").classList.add("hidden"); $("resultCard").classList.add("hidden");
+  $("askStatus").textContent = "Spec rejected. Nothing was run. Rephrase the question to try again.";
+};
+
+function attemptsHtml(attempts) {
+  return attempts.map((a, i) => `<div><b>Attempt ${i + 1}: ${esc(a.outcome)}</b>${a.detail ? " — " + esc(a.detail) : ""}</div>`).join("");
+}
+
+function renderResult(d) {
+  if (!d.ok) {
+    $("resultBody").innerHTML = `<div class="msg bad">${esc(d.error)}</div>
+      <details open><summary>Guardrail / attempts</summary>${attemptsHtml(d.attempts || [])}</details>`;
+    return;
+  }
+  const cols = d.columns, iD = cols.indexOf("denominator"), iN = cols.indexOf("numerator"), iR = cols.indexOf("rate_pct");
+  let headline = "";
+  const visible = d.rows.filter(r => r[iD] != null);
+  const totD = visible.reduce((a, r) => a + r[iD], 0), totN = visible.reduce((a, r) => a + r[iN], 0);
+  if (d.rows.length === 1 && d.rows[0][iR] != null) {
+    headline = `<div class="big">${d.rows[0][iR]}%</div><div class="muted">${d.rows[0][iN]} of ${d.rows[0][iD]} patients</div>`;
+  } else if (totD) {
+    headline = `<div class="big">${(100 * totN / totD).toFixed(1)}%</div><div class="muted">${totN} of ${totD} patients across the unmasked groups</div>`;
+  }
+  const table = `<table><tr>${cols.map(c => `<th>${esc(c)}</th>`).join("")}</tr>
+    ${d.rows.map(r => `<tr>${r.map((v, i) => v == null && i > 0
+        ? `<td class="num masked">&lt;11</td>`
+        : `<td class="${typeof v === "number" ? "num" : ""}">${esc(v)}${i === iR && v != null ? "%" : ""}</td>`).join("")}</tr>`).join("")}</table>`;
+  $("resultBody").innerHTML = `${headline}
+    ${d.message ? `<div class="msg warn">${esc(d.message)} Small groups are hidden to protect privacy (CMS small-cell rule).</div>` : ""}
+    <div id="chart" style="margin:12px 0"></div>${table}
+    <details><summary>SQL (guardrail-approved)</summary><pre>${esc(d.sql)}</pre><div class="muted">${esc(d.notes)}</div></details>
+    <details><summary>Guardrail attempts · ${(d.elapsed_ms / 1000).toFixed(1)}s · ${d.usage.input_tokens + d.usage.output_tokens} tokens</summary>${attemptsHtml(d.attempts)}</details>`;
+  if (d.chart) vegaEmbed("#chart", d.chart, { actions: false });
+}
+</script>
+</body>
+</html>
