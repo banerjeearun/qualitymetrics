@@ -17,8 +17,6 @@
            display:flex; align-items:center; gap:16px; }
   header h1 { font-size:18px; margin:0; }
   header .tag { color:var(--muted); font-size:13px; }
-  header .key { margin-left:auto; display:flex; gap:6px; align-items:center; font-size:13px; color:var(--muted); }
-  header .key input { width:120px; }
   main { max-width:980px; margin:24px auto; padding:0 16px; }
   .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px 20px; margin-bottom:16px; }
   textarea, input { font:inherit; border:1px solid var(--line); border-radius:6px; padding:8px 10px; width:100%; }
@@ -56,7 +54,6 @@
 <header>
   <h1>QualityMetrics</h1>
   <span class="tag">Describe a quality metric. Approve the definition. Get the number.</span>
-  <label class="key">Demo key <input id="key" type="password" autocomplete="off"></label>
 </header>
 
 <main>
@@ -101,14 +98,12 @@
 const $ = id => document.getElementById(id);
 let state = { question: "", spec: null, edited: false };
 
-$("key").value = localStorage.getItem("qm_key") || new URLSearchParams(location.search).get("key") || "";
-$("key").addEventListener("change", () => localStorage.setItem("qm_key", $("key").value));
 document.querySelectorAll(".examples button").forEach(b => b.onclick = () => { $("question").value = b.dataset.q; });
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 async function api(path, body) {
-  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Demo-Key": $("key").value },
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
                                 body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.detail || `HTTP ${r.status}`);
