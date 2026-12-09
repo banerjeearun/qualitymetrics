@@ -89,7 +89,7 @@ async def make_spec(req: SpecRequest) -> dict:
     elapsed = round((time.perf_counter() - t0) * 1000)
     problems = validate_spec(spec)
     event("spec", status=spec.status, edit=bool(req.feedback), ms=elapsed, **usage)
-    return {"spec": spec.model_dump(), "problems": problems, "usage": usage, "elapsed_ms": elapsed,
+    return {"spec": spec.model_dump(), "problems": problems, "usage": usage, "elapsed_ms": elapsed, "trace": run.calls,
             "lookups": [{"term": l["term"], "alias": (l["alias_match"] or {}).get("concept")} for l in run.lookups]}
 
 
@@ -131,7 +131,8 @@ async def run_metric(req: RunRequest) -> dict:
     attempts = [{"outcome": a.outcome, "detail": a.detail, "sql": a.sql, "ms": round(a.elapsed_ms)} for a in r.attempts]
     event("sql", ok=r.ok, attempts=[a["outcome"] for a in attempts], ms=elapsed, **r.usage)
     if not r.ok:
-        return {"ok": False, "error": r.error, "attempts": attempts, "usage": r.usage, "elapsed_ms": elapsed}
+        return {"ok": False, "error": r.error, "attempts": attempts, "usage": r.usage, "elapsed_ms": elapsed,
+                "trace": r.trace}
 
     group_col = None if spec.grouping == "none" else spec.grouping
     if group_col and group_col not in r.result.columns:
@@ -148,6 +149,7 @@ async def run_metric(req: RunRequest) -> dict:
         "attempts": attempts,
         "usage": r.usage,
         "elapsed_ms": elapsed,
+        "trace": r.trace,
     }
 
 
@@ -173,25 +175,39 @@ def definition_key(spec: dict) -> tuple:
 def execute_sql(sql: str, title: str, grouping: str) -> dict:
     """Run stored SQL through the same guardrail + small-cell masking as agent SQL. No LLM."""
     t0 = time.perf_counter()
+    trace = [{"agent": "library", "name": "load saved SQL", "args": {}, "gist": "approved earlier · no model call",
+              "detail": sql, "ms": 0, "status": "ok"}]
     guard = validate(sql, _schema_for_guard())
+    g_ms = round((time.perf_counter() - t0) * 1000)
     if not guard.ok:
-        return {"ok": False, "error": "Saved SQL failed the guardrail: " + guard.hint(), "attempts": []}
+        trace.append({"agent": "guardrail", "name": "sqlglot checks", "args": {}, "gist": "blocked", "detail": guard.hint(),
+                      "ms": g_ms, "status": "bad"})
+        return {"ok": False, "error": "Saved SQL failed the guardrail: " + guard.hint(), "attempts": [], "trace": trace}
+    trace.append({"agent": "guardrail", "name": "sqlglot checks", "args": {}, "gist": "passed (re-checked on every run)",
+                  "detail": guard.sql, "ms": g_ms, "status": "ok"})
+    t1 = time.perf_counter()
     try:
         res = db.run_query(guard.sql)
     except (db.QueryTimeout, duckdb.Error) as e:
-        return {"ok": False, "error": f"Saved SQL failed to run: {str(e)[:300]}", "attempts": []}
+        return {"ok": False, "error": f"Saved SQL failed to run: {str(e)[:300]}", "attempts": [], "trace": trace}
+    trace.append({"agent": "DuckDB", "name": "read-only query", "args": {}, "gist": f"{len(res.rows)} rows",
+                  "detail": {"columns": res.columns, "rows": len(res.rows)}, "ms": round((time.perf_counter() - t1) * 1000),
+                  "status": "ok"})
     if REQUIRED_COLUMNS - set(res.columns):
         return {"ok": False, "error": f"Saved SQL returned columns {res.columns}.", "attempts": []}
     g = postprocess(res.columns, res.rows, guard)
     if g.blocked:
-        return {"ok": False, "error": g.message, "attempts": []}
+        return {"ok": False, "error": g.message, "attempts": [], "trace": trace}
+    trace.append({"agent": "privacy mask", "name": "small-cell rule (<11)", "args": {},
+                  "gist": f"{g.masked_rows} of {len(g.rows)} groups hidden" if g.masked_rows else "nothing to hide",
+                  "detail": g.message or "no groups masked", "ms": 0, "status": "ok"})
     group_col = None if grouping == "none" else (grouping if grouping in g.columns else g.columns[0])
     elapsed = round((time.perf_counter() - t0) * 1000)
     return {"ok": True, "sql": guard.sql, "notes": "", "columns": g.columns, "rows": g.rows,
             "masked_rows": g.masked_rows, "message": g.message, "chart": build_chart(g, group_col, title),
             "attempts": [{"outcome": "ok", "detail": "saved SQL re-checked by the guardrail", "sql": guard.sql,
                           "ms": elapsed}],
-            "usage": {"requests": 0, "input_tokens": 0, "output_tokens": 0}, "elapsed_ms": elapsed}
+            "usage": {"requests": 0, "input_tokens": 0, "output_tokens": 0}, "elapsed_ms": elapsed, "trace": trace}
 
 
 # ---------- metric library ----------

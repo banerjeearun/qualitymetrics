@@ -132,6 +132,11 @@ class SQLRun:
     attempts: list[Attempt] = field(default_factory=list)
     usage: dict = field(default_factory=dict)
     error: str = ""
+    trace: list[dict] = field(default_factory=list)
+
+    def log(self, agent: str, name: str, gist: str, detail, ms: float, status: str = "ok", args: dict | None = None):
+        self.trace.append({"agent": agent, "name": name, "args": args or {}, "gist": gist, "detail": detail,
+                           "ms": round(ms), "status": status})
 
 
 def _prompt(spec: MetricSpec) -> str:
@@ -149,6 +154,8 @@ async def run_sql_agent(spec: MetricSpec) -> SQLRun:
     totals = {"requests": 0, "input_tokens": 0, "output_tokens": 0}
 
     for attempt_no in range(config.SQL_MAX_RETRIES + 1):
+        n = attempt_no + 1
+        t_llm = time.perf_counter()
         result = await Runner.run(agent, input_items, max_turns=2)
         u = result.context_wrapper.usage
         totals["requests"] += u.requests
@@ -156,36 +163,56 @@ async def run_sql_agent(spec: MetricSpec) -> SQLRun:
         totals["output_tokens"] += u.output_tokens
         draft: SQLDraft = result.final_output
         out.notes = draft.notes
+        out.log("SQL agent", f"draft {n}" if n == 1 else f"draft {n} (retry)",
+                f"{len(draft.sql.splitlines()) or 1}-line query · {u.input_tokens:,} in / {u.output_tokens:,} out tokens",
+                {"sql": draft.sql, "notes": draft.notes}, (time.perf_counter() - t_llm) * 1000,
+                args={"model": config.SQL_MODEL, "input": "approved spec only"})
 
         feedback = None
+        t_g = time.perf_counter()
         guard = validate(draft.sql, schema)
         observability.guard_event(draft.sql, guard.ok, "passed" if guard.ok else guard.hint())
+        g_ms = (time.perf_counter() - t_g) * 1000
         if not guard.ok:
+            rules = ", ".join(sorted({v.rule for v in guard.violations}))
+            out.log("guardrail", "sqlglot checks", f"blocked: {rules}", guard.hint(), g_ms, status="bad")
             out.attempts.append(Attempt(draft.sql, "guard_blocked", guard.hint()))
             feedback = "The guardrail blocked your SQL:\n" + guard.hint()
         else:
+            out.log("guardrail", "sqlglot checks", "passed: one SELECT, allowed tables, no names, aggregates only, LIMIT set",
+                    guard.sql, g_ms)
             t0 = time.perf_counter()
             try:
                 res = db.run_query(guard.sql)
             except db.QueryTimeout as e:
+                out.log("DuckDB", "read-only query", "timed out and was cancelled", str(e), (time.perf_counter() - t0) * 1000, status="bad")
                 out.attempts.append(Attempt(guard.sql, "timeout", str(e)))
                 feedback = f"{e} Simplify: use EXISTS and the CTE pattern, avoid cross joins."
             except duckdb.Error as e:
+                out.log("DuckDB", "read-only query", f"error: {str(e)[:90]}", str(e)[:500], (time.perf_counter() - t0) * 1000, status="bad")
                 out.attempts.append(Attempt(guard.sql, "db_error", str(e)[:500]))
                 feedback = f"DuckDB error: {str(e)[:500]}"
             else:
                 elapsed = (time.perf_counter() - t0) * 1000
+                out.log("DuckDB", "read-only query", f"{len(res.rows)} row{'s' if len(res.rows) != 1 else ''} · columns {', '.join(res.columns)}",
+                        {"columns": res.columns, "rows": len(res.rows)}, elapsed)
                 missing = REQUIRED_COLUMNS - set(res.columns)
                 if missing:
+                    out.log("code check", "output columns", f"missing {sorted(missing)}", res.columns, 0, status="bad")
                     out.attempts.append(Attempt(guard.sql, "wrong_columns", f"missing {sorted(missing)}", elapsed))
                     feedback = (f"Output columns were {res.columns}; required: group column (if any), "
                                 "denominator, numerator, rate_pct.")
                 else:
                     gres = postprocess(res.columns, res.rows, guard)
                     if gres.blocked:
+                        out.log("privacy mask", "identifier check", "result withheld: looked like patient ids", gres.message, 0, status="bad")
                         out.attempts.append(Attempt(guard.sql, "result_withheld", gres.message, elapsed))
                         feedback = gres.message + " Output only the group column and aggregates."
                     else:
+                        m = gres.masked_rows
+                        out.log("privacy mask", "small-cell rule (<11)",
+                                f"{m} of {len(gres.rows)} group{'s' if len(gres.rows) != 1 else ''} hidden" if m else "nothing to hide: every group has 11+ patients",
+                                gres.message or "no groups masked", 0)
                         out.attempts.append(Attempt(guard.sql, "ok", gres.message, elapsed))
                         out.ok, out.sql, out.result = True, guard.sql, gres
                         break

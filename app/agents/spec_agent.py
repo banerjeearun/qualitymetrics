@@ -11,6 +11,7 @@ After the model answers, code checks every code in the spec against the data (va
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -29,6 +30,11 @@ class SpecRun:
     """Per-request state the model never sees: what each tool returned, for validation and the UI."""
     lookups: list[dict] = field(default_factory=list)
     library_hits: list[dict] = field(default_factory=list)
+    calls: list[dict] = field(default_factory=list)  # trace for the UI: one entry per tool call / check
+
+    def log(self, name: str, args: dict, gist: str, detail, t0: float, agent: str = "spec agent", status: str = "ok"):
+        self.calls.append({"agent": agent, "name": name, "args": args, "gist": gist, "status": status,
+                           "detail": detail, "ms": round((time.perf_counter() - t0) * 1000)})
 
 
 @function_tool
@@ -40,15 +46,29 @@ def lookup_codes(ctx: RunContextWrapper[SpecRun], term: str, table: str | None =
         term: A short clinical term, e.g. 'diabetes', 'A1c', 'flu shot', 'statin'.
         table: Optional: restrict to one of conditions, observations, medications, immunizations, procedures.
     """
+    t0 = time.perf_counter()
     res = code_tools.lookup_codes(term, table)
     ctx.context.lookups.append(res)
+    a = res.get("alias_match")
+    if a:
+        codes = [c["code"] if isinstance(c, dict) else str(c) for c in a["codes"]]
+        gist = f"alias: {a['concept']} · {a['system']} {', '.join(codes[:3])}{' …' if len(codes) > 3 else ''}"
+    else:
+        n = len(res.get("candidates", []))
+        gist = f"{n} candidate{'s' if n != 1 else ''}" + (f", top: {res['candidates'][0].get('description', '')[:40]}" if n else " (not in data)")
+    ctx.context.log("lookup_codes", {"term": term, **({"table": table} if table else {})}, gist, res, t0,
+                    status="ok" if (a or res.get("candidates")) else "warn")
     return json.dumps(res)
 
 
 @function_tool
-def get_schema() -> str:
+def get_schema(ctx: RunContextWrapper[SpecRun]) -> str:
     """Tables, usable columns, grouping options, privacy rules, and the fixed as-of date."""
-    return json.dumps(_get_schema())
+    t0 = time.perf_counter()
+    sch = _get_schema()
+    ctx.context.log("get_schema", {}, f"{len(sch['tables'])} tables · as-of {sch['as_of_date']} · names/addresses hidden",
+                    {"tables": {t: v["columns"] for t, v in sch["tables"].items()}, "groupings": sch["groupings"]}, t0)
+    return json.dumps(sch)
 
 
 @function_tool
@@ -58,8 +78,12 @@ def search_metric_library(ctx: RunContextWrapper[SpecRun], query: str) -> str:
     Args:
         query: The metric being asked for, in a few words.
     """
+    t0 = time.perf_counter()
     hits = library_tools.search(query)
     ctx.context.library_hits = hits
+    gist = (f"{len(hits)} match{'es' if len(hits) != 1 else ''}: " + ", ".join(f"{h['name']} ({h['score']}%)" for h in hits)) if hits else "no saved metric matches"
+    ctx.context.log("search_metric_library", {"query": query}, gist,
+                    [{k: h[k] for k in ("id", "name", "score", "saved_at")} for h in hits], t0)
     return json.dumps(hits)
 
 
@@ -186,10 +210,19 @@ async def run_spec_agent(question: str, feedback: str | None = None) -> tuple[Me
     run = SpecRun()
     agent = build_agent()
     prompt = question if not feedback else f"{question}\n\nAnalyst feedback on the previous spec: {feedback}"
+    t0 = time.perf_counter()
     result = await Runner.run(agent, prompt, context=run, max_turns=config.SPEC_MAX_TURNS)
     spec: MetricSpec = result.final_output
     usage = result.context_wrapper.usage
+    run.log("write MetricSpec", {"model": config.SPEC_MODEL, "reasoning": config.SPEC_REASONING_EFFORT},
+            f"status {spec.status} · {usage.requests} model calls · {usage.input_tokens:,} in / {usage.output_tokens:,} out tokens",
+            {"status": spec.status, "message": spec.message}, t0)
+    t1 = time.perf_counter()
     problems = validate_spec(spec)
+    n_codes = sum(len(c.codes) for c in spec.codes_used)
+    run.log("validate_spec", {}, f"{n_codes} code{'s' if n_codes != 1 else ''} verified in data, dates and concepts consistent" if not problems
+            else f"{len(problems)} problem(s): {problems[0][:80]}", problems or "all checks passed", t1, agent="code check",
+            status="ok" if not problems else "bad")
     if problems:
         fix = ("Your spec failed validation:\n- " + "\n- ".join(problems) +
                "\nFix it using only codes returned by lookup_codes, and return the full spec again.")
@@ -197,6 +230,10 @@ async def run_spec_agent(question: str, feedback: str | None = None) -> tuple[Me
                                   context=run, max_turns=config.SPEC_MAX_TURNS)
         spec = result.final_output
         usage.add(result.context_wrapper.usage)
+        t2 = time.perf_counter()
+        still = validate_spec(spec)
+        run.log("validate_spec (after repair)", {}, "all checks passed" if not still else f"{len(still)} problem(s) remain",
+                still or "all checks passed", t2, agent="code check", status="ok" if not still else "bad")
     return spec, run, {
         "requests": usage.requests, "input_tokens": usage.input_tokens,
         "output_tokens": usage.output_tokens, "validation_problems": problems,
