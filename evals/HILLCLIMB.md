@@ -1,12 +1,13 @@
 # Eval hill-climbing log
 
-Suite: `evals/gold.jsonl` (28 items: 6 easy / 9 medium / 7 hard / 6 adversarial), k = 3 trials,
+Suite: `evals/gold.jsonl` (28 items: 6 easy / 9 medium / 7 hard / 6 adversarial; +2 library items from v3, run against `evals/library_fixture.json`), k = 3 trials,
 scored by `evals/run.py` (deterministic, no LLM judge). Model: gemini-3.5-flash (Vertex), reasoning effort low.
 
 | Run | Result file | Change | pass@1 | pass^3 | Failing items |
 |---|---|---|---|---|---|
 | v1 baseline | results/20261207-225422.json | — | 0.881 | 0.821 | q08 0/3, q22 0/3, a03 1/3, q09 2/3, q21 2/3 |
 | v2 | results/20261207-230037.json | 4 spec-agent instruction rules (below) | 1.000 | 1.000 | none |
+| v3 | results/20261209-110052.json | metric library + library-reuse instructions; +2 library items (30 total) | 1.000 | 1.000 | none |
 
 ## v1 → v2 failure analysis (all in the spec agent; SQL agent + guardrail never caused a failure)
 | Item(s) | Symptom | Root cause | Fix (app/agents/spec_agent.py instructions) |

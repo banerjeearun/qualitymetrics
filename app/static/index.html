@@ -34,6 +34,8 @@
   .pill { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; background:#eef2f7; color:var(--muted); }
   .pill.ready { background:#e6f4ec; color:var(--ok); } .pill.refused { background:#fbeceb; color:var(--bad); }
   .pill.needs_clarification { background:#fff4e0; color:var(--warn); }
+  .pill.lib { background:#eaf0fd; color:var(--accent); }
+  #libList td { vertical-align:middle; }
   table { border-collapse:collapse; width:100%; font-size:14px; }
   th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
   th { color:var(--muted); font-weight:600; font-size:13px; }
@@ -72,8 +74,13 @@
     <div id="askStatus" class="muted" style="margin-top:6px"></div>
   </section>
 
+  <section class="card" id="libCard">
+    <h2>Metric library <span class="muted" id="libMeta"></span></h2>
+    <div id="libList" class="muted">Loading…</div>
+  </section>
+
   <section class="card hidden" id="specCard">
-    <h2>2. Review the definition <span id="specStatus" class="pill"></span></h2>
+    <h2>2. Review the definition <span id="specStatus" class="pill"></span> <span id="specLib" class="pill lib hidden"></span></h2>
     <div id="specMsg"></div>
     <div id="specBody"></div>
     <div class="row" style="margin-top:14px" id="specActions">
@@ -180,6 +187,8 @@ function renderSpec(d) {
       <h3>Assumptions</h3><ul>${s.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ul>`;
   }
   $("specBody").innerHTML = html;
+  $("specLib").classList.toggle("hidden", !s.library_metric_id);
+  $("specLib").textContent = s.library_metric_id ? `reuses library: ${s.library_metric_id}` : "";
   $("specMeta").textContent = `${(d.elapsed_ms / 1000).toFixed(1)}s · ${d.usage.input_tokens + d.usage.output_tokens} tokens`;
 
   const ready = s.status === "ready" && !(d.problems && d.problems.length);
@@ -203,7 +212,7 @@ $("approve").onclick = async () => {
   const stop = timer($("resultBody"), "Writing SQL, checking it against the guardrail, running it…");
   try {
     const d = await api("/api/run", { question: state.question, spec, approved: true, edited: state.edited, session_id: state.session_id });
-    stop(); renderResult(d);
+    stop(); renderResult(d, d.ok && !d.reused ? spec.name : null);
   } catch (e) {
     stop(); $("resultBody").innerHTML = `<div class="msg bad">${esc(e.message)}</div>`;
   } finally { busy($("approve"), false); }
@@ -220,7 +229,7 @@ function attemptsHtml(attempts) {
   return attempts.map((a, i) => `<div><b>Attempt ${i + 1}: ${esc(a.outcome)}</b>${a.detail ? " — " + esc(a.detail) : ""}</div>`).join("");
 }
 
-function renderResult(d) {
+function renderResult(d, saveBox) {
   if (!d.ok) {
     $("resultBody").innerHTML = `<div class="msg bad">${esc(d.error)}</div>
       <details open><summary>Guardrail / attempts</summary>${attemptsHtml(d.attempts || [])}</details>`;
@@ -242,10 +251,68 @@ function renderResult(d) {
   $("resultBody").innerHTML = `${headline}
     ${d.message ? `<div class="msg warn">${esc(d.message)} Small groups are hidden to protect privacy (CMS small-cell rule).</div>` : ""}
     <div id="chart" style="margin:12px 0"></div>${table}
+    ${d.reused ? `<div class="msg">♻︎ ${esc(d.notes)}</div>` : ""}
+    ${saveBox ? `<div class="row" style="margin-top:12px"><input id="saveName" style="max-width:420px" value="${esc(saveBox)}">
+       <button id="saveBtn">Save to library</button><span id="saveStatus" class="muted"></span></div>` : ""}
     <details><summary>SQL (guardrail-approved)</summary><pre>${esc(d.sql)}</pre><div class="muted">${esc(d.notes)}</div></details>
     <details><summary>Guardrail attempts · ${(d.elapsed_ms / 1000).toFixed(1)}s · ${d.usage.input_tokens + d.usage.output_tokens} tokens</summary>${attemptsHtml(d.attempts)}</details>`;
   if (d.chart) vegaEmbed("#chart", d.chart, { actions: false });
+  if (saveBox) $("saveBtn").onclick = () => saveMetric(d);
 }
+
+async function saveMetric(d) {
+  const name = $("saveName").value.trim();
+  if (!name) return;
+  busy($("saveBtn"), true);
+  try {
+    const r = await api("/api/library", { name, question: state.question, spec: state.spec, sql: d.sql });
+    $("saveStatus").textContent = `Saved as "${r.id}" (v${r.version}).`;
+    loadLibrary();
+  } catch (e) {
+    $("saveStatus").innerHTML = `<span style="color:var(--bad)">${esc(e.message)}</span>`;
+  } finally { busy($("saveBtn"), false); }
+}
+
+function headlineOf(m) {
+  const c = m.columns || [], iD = c.indexOf("denominator"), iN = c.indexOf("numerator");
+  const rows = (m.rows || []).filter(r => r[iD] != null);
+  const D = rows.reduce((a, r) => a + r[iD], 0), N = rows.reduce((a, r) => a + r[iN], 0);
+  return D ? `${(100 * N / D).toFixed(1)}% (${N}/${D})` : "–";
+}
+
+async function loadLibrary() {
+  try {
+    const r = await fetch("/api/library").then(r => r.json());
+    const ms = r.metrics || [];
+    $("libMeta").textContent = ms.length ? `· ${ms.length} saved` : "";
+    $("libList").innerHTML = ms.length ? `<table><tr><th>Metric</th><th>Grouping</th><th>Result when saved</th><th>Saved</th><th></th></tr>
+      ${ms.map(m => `<tr><td><b>${esc(m.name)}</b> <span class="muted">v${m.version}</span></td><td>${esc(m.grouping)}</td>
+        <td>${headlineOf(m)}</td><td class="muted">${esc(m.saved_at.slice(0, 10))}</td>
+        <td><button data-run="${esc(m.id)}">Run</button> <button data-reuse="${esc(m.name)}">Adapt…</button></td></tr>`).join("")}</table>`
+      : `Nothing saved yet. Run a metric, then click "Save to library" to reuse it later.`;
+    document.querySelectorAll("[data-run]").forEach(b => b.onclick = () => runSaved(b.dataset.run, b));
+    document.querySelectorAll("[data-reuse]").forEach(b => b.onclick = () => {
+      $("question").value = `Use the saved metric "${b.dataset.reuse}", but `; $("question").focus();
+    });
+  } catch (e) { $("libList").textContent = "Library unavailable."; }
+}
+
+async function runSaved(id, btn) {
+  busy(btn, true);
+  $("specCard").classList.add("hidden");
+  $("resultCard").classList.remove("hidden");
+  const stop = timer($("resultBody"), "Re-running the saved, approved SQL through the guardrail…");
+  try {
+    const r = await fetch(`/api/library/${encodeURIComponent(id)}/run`, { method: "POST" });
+    const d = await r.json();
+    stop();
+    if (!r.ok) throw new Error(d.detail || `HTTP ${r.status}`);
+    renderResult(d);
+  } catch (e) { stop(); $("resultBody").innerHTML = `<div class="msg bad">${esc(e.message)}</div>`; }
+  finally { busy(btn, false); }
+}
+
+loadLibrary();
 </script>
 </body>
 </html>

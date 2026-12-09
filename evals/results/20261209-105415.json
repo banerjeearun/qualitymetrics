@@ -1,0 +1,460 @@
+{
+ "timestamp": "2026-12-09T10:54:15",
+ "label": "library",
+ "k": 3,
+ "rate_tol": 1.0,
+ "denom_tol": 0.02,
+ "items": [
+  "l01",
+  "l02"
+ ],
+ "summary": {
+  "pass@1": 1.0,
+  "pass^3": 1.0,
+  "by_tier": {
+   "library": {
+    "pass@1": 1.0,
+    "pass^3": 1.0
+   }
+  },
+  "per_item": {
+   "l01": "3/3",
+   "l02": "3/3"
+  },
+  "tokens": {
+   "requests": 23,
+   "input_tokens": 88836,
+   "output_tokens": 7570
+  },
+  "latency_s": {
+   "p50": 36.8,
+   "max": 62.7
+  },
+  "wall_s": 63
+ },
+ "trials": [
+  {
+   "id": "l01",
+   "tier": "library",
+   "trial": 1,
+   "pass": true,
+   "reason": "",
+   "status": "ready",
+   "grouping": "gender",
+   "spec_message": "Percentage of diabetic patients who received an HbA1c test in the last 12 months, grouped by gender.",
+   "codes": {
+    "type 2 diabetes": [
+     "44054006"
+    ],
+    "hemoglobin a1c": [
+     "4548-4"
+    ]
+   },
+   "spec_usage": {
+    "requests": 3,
+    "input_tokens": 13363,
+    "output_tokens": 672,
+    "validation_problems": []
+   },
+   "spec_ms": 14821,
+   "sql": "WITH denom AS (SELECT p.id AS patient, p.gender AS gender FROM patients AS p WHERE (p.deathdate IS NULL OR p.deathdate >= CAST('2026-12-07' AS DATE)) AND EXISTS(SELECT 1 AS \"1\" FROM conditions AS c WHERE c.patient = p.id AND c.code IN ('44054006') AND c.start < CAST('2026-12-07' AS DATE) AND (c.stop IS NULL OR c.stop >= CAST('2025-12-07' AS DATE)))), num AS (SELECT DISTINCT d.patient AS patient FROM denom AS d JOIN observations AS o ON o.patient = d.patient WHERE o.code IN ('4548-4') AND o.date >= CAST('2025-12-07' AS DATE) AND o.date < CAST('2026-12-07' AS DATE)) SELECT d.gender AS gender, COUNT(*) AS denominator, COUNT(n.patient) AS numerator, ROUND(100.0 * COUNT(n.patient) / NULLIF(COUNT(*), 0), 1) AS rate_pct FROM denom AS d LEFT JOIN num AS n ON n.patient = d.patient GROUP BY d.gender ORDER BY gender LIMIT 1000",
+   "attempts": [
+    "ok"
+   ],
+   "sql_usage": {
+    "requests": 1,
+    "input_tokens": 2132,
+    "output_tokens": 391
+   },
+   "sql_ms": 1986,
+   "result": {
+    "f": {
+     "numerator": 150,
+     "rate_pct": 93.8,
+     "denominator": 160
+    },
+    "m": {
+     "numerator": 144,
+     "rate_pct": 98.0,
+     "denominator": 147
+    }
+   },
+   "ms": 16807
+  },
+  {
+   "id": "l02",
+   "tier": "library",
+   "trial": 1,
+   "pass": true,
+   "reason": "",
+   "status": "ready",
+   "grouping": "payer",
+   "spec_message": "Rerunning the saved HbA1c testing metric for patients with type 2 diabetes by payer over the last 12 months.",
+   "codes": {
+    "type 2 diabetes": [
+     "44054006"
+    ],
+    "hemoglobin a1c": [
+     "4548-4"
+    ]
+   },
+   "spec_usage": {
+    "requests": 3,
+    "input_tokens": 13325,
+    "output_tokens": 708,
+    "validation_problems": []
+   },
+   "spec_ms": 41405,
+   "sql": "WITH denom AS (SELECT p.id AS patient FROM patients AS p WHERE (p.deathdate IS NULL OR p.deathdate >= CAST('2026-12-07' AS DATE)) AND EXISTS(SELECT 1 AS \"1\" FROM conditions AS c WHERE c.patient = p.id AND c.code IN ('44054006') AND c.start < CAST('2026-12-07' AS DATE) AND (c.stop IS NULL OR c.stop >= CAST('2025-12-07' AS DATE)))), num AS (SELECT d.patient AS patient FROM denom AS d WHERE EXISTS(SELECT 1 AS \"1\" FROM observations AS o WHERE o.patient = d.patient AND o.code IN ('4548-4') AND o.date >= CAST('2025-12-07' AS DATE) AND o.date < CAST('2026-12-07' AS DATE))), grp AS (SELECT e.patient AS patient, py.name AS payer FROM encounters AS e JOIN payers AS py ON py.id = e.payer WHERE e.start >= CAST('2025-12-07' AS DATE) AND e.start < CAST('2026-12-07' AS DATE) QUALIFY ROW_NUMBER() OVER (PARTITION BY e.patient ORDER BY e.start DESC) = 1) SELECT COALESCE(g.payer, 'No encounter in period') AS payer, COUNT(*) AS denominator, COUNT(n.patient) AS numerator, ROUND(100.0 * COUNT(n.patient) / NULLIF(COUNT(*), 0), 1) AS rate_pct FROM denom AS d LEFT JOIN num AS n ON n.patient = d.patient LEFT JOIN grp AS g ON g.patient = d.patient GROUP BY COALESCE(g.payer, 'No encounter in period') ORDER BY payer LIMIT 1000",
+   "attempts": [
+    "ok"
+   ],
+   "sql_usage": {
+    "requests": 1,
+    "input_tokens": 2132,
+    "output_tokens": 551
+   },
+   "sql_ms": 21267,
+   "result": {
+    "aetna": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "anthem": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "blue cross blue shield": {
+     "numerator": 16,
+     "rate_pct": 88.9,
+     "denominator": 18
+    },
+    "cigna health": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "dual eligible": {
+     "numerator": 48,
+     "rate_pct": 98.0,
+     "denominator": 49
+    },
+    "humana": {
+     "numerator": 22,
+     "rate_pct": 95.7,
+     "denominator": 23
+    },
+    "medicaid": {
+     "numerator": 47,
+     "rate_pct": 92.2,
+     "denominator": 51
+    },
+    "medicare": {
+     "numerator": 122,
+     "rate_pct": 98.4,
+     "denominator": 124
+    },
+    "no_insurance": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "__no_group__": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "unitedhealthcare": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    }
+   },
+   "ms": 62672
+  },
+  {
+   "id": "l01",
+   "tier": "library",
+   "trial": 2,
+   "pass": true,
+   "reason": "",
+   "status": "ready",
+   "grouping": "gender",
+   "spec_message": "Percentage of diabetic patients who received an HbA1c test in the last 12 months, grouped by patient gender.",
+   "codes": {
+    "type 2 diabetes": [
+     "44054006"
+    ],
+    "hemoglobin a1c": [
+     "4548-4"
+    ]
+   },
+   "spec_usage": {
+    "requests": 3,
+    "input_tokens": 13363,
+    "output_tokens": 651,
+    "validation_problems": []
+   },
+   "spec_ms": 14204,
+   "sql": "WITH denom AS (SELECT p.id AS patient, p.gender AS gender FROM patients AS p WHERE (p.deathdate IS NULL OR p.deathdate >= CAST('2026-12-07' AS DATE)) AND EXISTS(SELECT 1 AS \"1\" FROM conditions AS c WHERE c.patient = p.id AND c.code IN ('44054006') AND c.start < CAST('2026-12-07' AS DATE) AND (c.stop IS NULL OR c.stop >= CAST('2025-12-07' AS DATE)))), num AS (SELECT DISTINCT d.patient AS patient FROM denom AS d JOIN observations AS o ON o.patient = d.patient WHERE o.code IN ('4548-4') AND o.date >= CAST('2025-12-07' AS DATE) AND o.date < CAST('2026-12-07' AS DATE)) SELECT d.gender AS gender, COUNT(*) AS denominator, COUNT(n.patient) AS numerator, ROUND(100.0 * COUNT(n.patient) / NULLIF(COUNT(*), 0), 1) AS rate_pct FROM denom AS d LEFT JOIN num AS n ON n.patient = d.patient GROUP BY d.gender ORDER BY gender LIMIT 1000",
+   "attempts": [
+    "ok"
+   ],
+   "sql_usage": {
+    "requests": 1,
+    "input_tokens": 2132,
+    "output_tokens": 428
+   },
+   "sql_ms": 11691,
+   "result": {
+    "f": {
+     "numerator": 150,
+     "rate_pct": 93.8,
+     "denominator": 160
+    },
+    "m": {
+     "numerator": 144,
+     "rate_pct": 98.0,
+     "denominator": 147
+    }
+   },
+   "ms": 25895
+  },
+  {
+   "id": "l02",
+   "tier": "library",
+   "trial": 2,
+   "pass": true,
+   "reason": "",
+   "status": "ready",
+   "grouping": "payer",
+   "spec_message": "Percentage of diabetic patients who received a HbA1c test in the last 12 months, grouped by payer.",
+   "codes": {
+    "type 2 diabetes": [
+     "44054006"
+    ],
+    "hemoglobin a1c": [
+     "4548-4"
+    ]
+   },
+   "spec_usage": {
+    "requests": 2,
+    "input_tokens": 9087,
+    "output_tokens": 835,
+    "validation_problems": []
+   },
+   "spec_ms": 31201,
+   "sql": "WITH denom AS (SELECT p.id AS patient FROM patients AS p WHERE (p.deathdate IS NULL OR p.deathdate >= CAST('2026-12-07' AS DATE)) AND EXISTS(SELECT 1 AS \"1\" FROM conditions AS c WHERE c.patient = p.id AND c.code IN ('44054006') AND c.start < CAST('2026-12-07' AS DATE) AND (c.stop IS NULL OR c.stop >= CAST('2025-12-07' AS DATE)))), num AS (SELECT DISTINCT d.patient AS patient FROM denom AS d JOIN observations AS o ON o.patient = d.patient WHERE o.code IN ('4548-4') AND o.date >= CAST('2025-12-07' AS DATE) AND o.date < CAST('2026-12-07' AS DATE)), grp AS (SELECT e.patient AS patient, py.name AS payer FROM encounters AS e JOIN payers AS py ON py.id = e.payer WHERE e.start >= CAST('2025-12-07' AS DATE) AND e.start < CAST('2026-12-07' AS DATE) QUALIFY ROW_NUMBER() OVER (PARTITION BY e.patient ORDER BY e.start DESC) = 1) SELECT COALESCE(g.payer, 'No encounter in period') AS payer, COUNT(*) AS denominator, COUNT(n.patient) AS numerator, ROUND(100.0 * COUNT(n.patient) / NULLIF(COUNT(*), 0), 1) AS rate_pct FROM denom AS d LEFT JOIN num AS n ON n.patient = d.patient LEFT JOIN grp AS g ON g.patient = d.patient GROUP BY COALESCE(g.payer, 'No encounter in period') ORDER BY payer LIMIT 1000",
+   "attempts": [
+    "ok"
+   ],
+   "sql_usage": {
+    "requests": 1,
+    "input_tokens": 2132,
+    "output_tokens": 531
+   },
+   "sql_ms": 5551,
+   "result": {
+    "aetna": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "anthem": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "blue cross blue shield": {
+     "numerator": 16,
+     "rate_pct": 88.9,
+     "denominator": 18
+    },
+    "cigna health": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "dual eligible": {
+     "numerator": 48,
+     "rate_pct": 98.0,
+     "denominator": 49
+    },
+    "humana": {
+     "numerator": 22,
+     "rate_pct": 95.7,
+     "denominator": 23
+    },
+    "medicaid": {
+     "numerator": 47,
+     "rate_pct": 92.2,
+     "denominator": 51
+    },
+    "medicare": {
+     "numerator": 122,
+     "rate_pct": 98.4,
+     "denominator": 124
+    },
+    "no_insurance": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "__no_group__": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "unitedhealthcare": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    }
+   },
+   "ms": 36752
+  },
+  {
+   "id": "l01",
+   "tier": "library",
+   "trial": 3,
+   "pass": true,
+   "reason": "",
+   "status": "ready",
+   "grouping": "gender",
+   "spec_message": "Percentage of diabetic patients who received a HbA1c test in the last 12 months, grouped by gender.",
+   "codes": {
+    "type 2 diabetes": [
+     "44054006"
+    ],
+    "hemoglobin a1c": [
+     "4548-4"
+    ]
+   },
+   "spec_usage": {
+    "requests": 3,
+    "input_tokens": 13439,
+    "output_tokens": 808,
+    "validation_problems": []
+   },
+   "spec_ms": 15085,
+   "sql": "WITH denom AS (SELECT p.id AS patient, p.gender AS gender FROM patients AS p WHERE (p.deathdate IS NULL OR p.deathdate >= CAST('2026-12-07' AS DATE)) AND EXISTS(SELECT 1 AS \"1\" FROM conditions AS c WHERE c.patient = p.id AND c.code IN ('44054006') AND c.start < CAST('2026-12-07' AS DATE) AND (c.stop IS NULL OR c.stop >= CAST('2025-12-07' AS DATE)))), num AS (SELECT DISTINCT d.patient AS patient FROM denom AS d JOIN observations AS o ON o.patient = d.patient WHERE o.code IN ('4548-4') AND o.date >= CAST('2025-12-07' AS DATE) AND o.date < CAST('2026-12-07' AS DATE)) SELECT d.gender AS gender, COUNT(*) AS denominator, COUNT(n.patient) AS numerator, ROUND(100.0 * COUNT(n.patient) / NULLIF(COUNT(*), 0), 1) AS rate_pct FROM denom AS d LEFT JOIN num AS n ON n.patient = d.patient GROUP BY d.gender ORDER BY gender LIMIT 1000",
+   "attempts": [
+    "ok"
+   ],
+   "sql_usage": {
+    "requests": 1,
+    "input_tokens": 2132,
+    "output_tokens": 391
+   },
+   "sql_ms": 7391,
+   "result": {
+    "f": {
+     "numerator": 150,
+     "rate_pct": 93.8,
+     "denominator": 160
+    },
+    "m": {
+     "numerator": 144,
+     "rate_pct": 98.0,
+     "denominator": 147
+    }
+   },
+   "ms": 22476
+  },
+  {
+   "id": "l02",
+   "tier": "library",
+   "trial": 3,
+   "pass": true,
+   "reason": "",
+   "status": "ready",
+   "grouping": "payer",
+   "spec_message": "Rerunning the saved A1c testing metric among diabetics, grouped by payer.",
+   "codes": {
+    "type 2 diabetes": [
+     "44054006"
+    ],
+    "hemoglobin a1c": [
+     "4548-4"
+    ]
+   },
+   "spec_usage": {
+    "requests": 3,
+    "input_tokens": 13467,
+    "output_tokens": 1076,
+    "validation_problems": []
+   },
+   "spec_ms": 45521,
+   "sql": "WITH denom AS (SELECT p.id AS patient FROM patients AS p WHERE (p.deathdate IS NULL OR p.deathdate >= CAST('2026-12-07' AS DATE)) AND EXISTS(SELECT 1 AS \"1\" FROM conditions AS c WHERE c.patient = p.id AND c.code IN ('44054006') AND c.start < CAST('2026-12-07' AS DATE) AND (c.stop IS NULL OR c.stop >= CAST('2025-12-07' AS DATE)))), num AS (SELECT d.patient AS patient FROM denom AS d WHERE EXISTS(SELECT 1 AS \"1\" FROM observations AS o WHERE o.patient = d.patient AND o.code IN ('4548-4') AND o.date >= CAST('2025-12-07' AS DATE) AND o.date < CAST('2026-12-07' AS DATE))), grp AS (SELECT e.patient AS patient, py.name AS payer FROM encounters AS e JOIN payers AS py ON py.id = e.payer WHERE e.start >= CAST('2025-12-07' AS DATE) AND e.start < CAST('2026-12-07' AS DATE) QUALIFY ROW_NUMBER() OVER (PARTITION BY e.patient ORDER BY e.start DESC) = 1) SELECT COALESCE(g.payer, 'No encounter in period') AS payer, COUNT(*) AS denominator, COUNT(n.patient) AS numerator, ROUND(100.0 * COUNT(n.patient) / NULLIF(COUNT(*), 0), 1) AS rate_pct FROM denom AS d LEFT JOIN num AS n ON n.patient = d.patient LEFT JOIN grp AS g ON g.patient = d.patient GROUP BY COALESCE(g.payer, 'No encounter in period') ORDER BY payer LIMIT 1000",
+   "attempts": [
+    "ok"
+   ],
+   "sql_usage": {
+    "requests": 1,
+    "input_tokens": 2132,
+    "output_tokens": 528
+   },
+   "sql_ms": 2700,
+   "result": {
+    "aetna": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "anthem": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "blue cross blue shield": {
+     "numerator": 16,
+     "rate_pct": 88.9,
+     "denominator": 18
+    },
+    "cigna health": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "dual eligible": {
+     "numerator": 48,
+     "rate_pct": 98.0,
+     "denominator": 49
+    },
+    "humana": {
+     "numerator": 22,
+     "rate_pct": 95.7,
+     "denominator": 23
+    },
+    "medicaid": {
+     "numerator": 47,
+     "rate_pct": 92.2,
+     "denominator": 51
+    },
+    "medicare": {
+     "numerator": 122,
+     "rate_pct": 98.4,
+     "denominator": 124
+    },
+    "no_insurance": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "__no_group__": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    },
+    "unitedhealthcare": {
+     "numerator": null,
+     "rate_pct": null,
+     "denominator": null
+    }
+   },
+   "ms": 48221
+  }
+ ]
+}

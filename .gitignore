@@ -24,3 +24,4 @@ data/*.duckdb.wal
 Final Project_ Capstone Agent.pdf
 QualityLens_Claude_Code_Brief.md
 NOTES_FOR_DESIGN.md
+data/library.json

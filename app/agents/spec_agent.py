@@ -75,8 +75,11 @@ Fixed dates: as-of date {as_of.isoformat()}. Default measurement period = last
 period_end {as_of.isoformat()} (exclusive), unless the request says otherwise.
 
 Steps:
-1. Call search_metric_library with the request. If a saved metric clearly matches, copy its
-   definition, set library_metric_id, and only change what the request explicitly changes.
+1. Call search_metric_library with the request. If a saved metric clearly matches (same measure,
+   or the analyst names it: "the saved A1c metric", "our flu metric"), copy its spec field for field
+   (codes_used, criteria, ages, flags, period, grouping), set library_metric_id to its id, and change
+   ONLY what the request explicitly changes (e.g. "by gender instead"). Say in assumptions which
+   library metric you reused and what you changed. If nothing matches, library_metric_id = null.
 2. Call get_schema once.
 3. Call lookup_codes once for EVERY clinical concept (condition, lab, vital, drug, vaccine,
    procedure). Call them in the same turn.

@@ -1,0 +1,147 @@
+[
+ {
+  "id": "a1c-testing-among-diabetics-by-payer",
+  "name": "A1c testing among diabetics by payer",
+  "question": "What % of diabetic patients had an A1c test in the last 12 months, by payer?",
+  "spec": {
+   "status": "ready",
+   "message": "Percentage of diabetic patients who received a HbA1c test in the last 12 months, grouped by payer.",
+   "name": "Diabetics with an A1c test (12 mo), by payer",
+   "population": "Patients alive at the end of the period with active type 2 diabetes.",
+   "age_min": null,
+   "age_max": null,
+   "alive_at_period_end": true,
+   "require_encounter_in_period": false,
+   "denominator": [
+    {
+     "description": "Patients with active type 2 diabetes during the measurement period",
+     "concept": "type 2 diabetes",
+     "timing": "active_in_period",
+     "value_filter": null
+    }
+   ],
+   "numerator": [
+    {
+     "description": "Patients with an HbA1c test during the measurement period",
+     "concept": "hemoglobin a1c",
+     "timing": "during_period",
+     "value_filter": null
+    }
+   ],
+   "numerator_match": "all",
+   "exclusions": [],
+   "period_start": "2025-12-07",
+   "period_end": "2026-12-07",
+   "grouping": "payer",
+   "codes_used": [
+    {
+     "concept": "type 2 diabetes",
+     "table": "conditions",
+     "system": "SNOMED-CT",
+     "codes": [
+      "44054006"
+     ],
+     "descriptions": [
+      "Diabetes mellitus type 2 (disorder)"
+     ]
+    },
+    {
+     "concept": "hemoglobin a1c",
+     "table": "observations",
+     "system": "LOINC",
+     "codes": [
+      "4548-4"
+     ],
+     "descriptions": [
+      "Hemoglobin A1c/Hemoglobin.total in Blood"
+     ]
+    }
+   ],
+   "assumptions": [
+    "Default diabetes definition uses SNOMED-CT code 44054006 only, as per the project decision guidelines.",
+    "Complications and prediabetes are excluded from the denominator definition.",
+    "Hemoglobin A1c is identified by LOINC code 4548-4.",
+    "The population includes patients who are alive at the end of the measurement period.",
+    "Grouping is based on the payer of the patient's most recent encounter during the period."
+   ],
+   "library_metric_id": "a1c-testing-among-diabetics-by-payer"
+  },
+  "sql": "WITH denom AS (SELECT p.id AS patient FROM patients AS p WHERE (p.deathdate IS NULL OR p.deathdate >= CAST('2026-12-07' AS DATE)) AND EXISTS(SELECT 1 AS \"1\" FROM conditions AS c WHERE c.patient = p.id AND c.code IN ('44054006') AND c.start < CAST('2026-12-07' AS DATE) AND (c.stop IS NULL OR c.stop >= CAST('2025-12-07' AS DATE)))), num AS (SELECT DISTINCT d.patient AS patient FROM denom AS d JOIN observations AS o ON o.patient = d.patient WHERE o.code IN ('4548-4') AND o.date >= CAST('2025-12-07' AS DATE) AND o.date < CAST('2026-12-07' AS DATE)), grp AS (SELECT e.patient AS patient, py.name AS payer FROM encounters AS e JOIN payers AS py ON py.id = e.payer WHERE e.start >= CAST('2025-12-07' AS DATE) AND e.start < CAST('2026-12-07' AS DATE) QUALIFY ROW_NUMBER() OVER (PARTITION BY e.patient ORDER BY e.start DESC) = 1) SELECT COALESCE(g.payer, 'No encounter in period') AS payer, COUNT(*) AS denominator, COUNT(n.patient) AS numerator, ROUND(100.0 * COUNT(n.patient) / NULLIF(COUNT(*), 0), 1) AS rate_pct FROM denom AS d LEFT JOIN num AS n ON n.patient = d.patient LEFT JOIN grp AS g ON g.patient = d.patient GROUP BY COALESCE(g.payer, 'No encounter in period') ORDER BY payer LIMIT 1000",
+  "columns": [
+   "payer",
+   "denominator",
+   "numerator",
+   "rate_pct"
+  ],
+  "rows": [
+   [
+    "Aetna",
+    null,
+    null,
+    null
+   ],
+   [
+    "Anthem",
+    null,
+    null,
+    null
+   ],
+   [
+    "Blue Cross Blue Shield",
+    18,
+    16,
+    88.9
+   ],
+   [
+    "Cigna Health",
+    null,
+    null,
+    null
+   ],
+   [
+    "Dual Eligible",
+    49,
+    48,
+    98.0
+   ],
+   [
+    "Humana",
+    23,
+    22,
+    95.7
+   ],
+   [
+    "Medicaid",
+    51,
+    47,
+    92.2
+   ],
+   [
+    "Medicare",
+    124,
+    122,
+    98.4
+   ],
+   [
+    "NO_INSURANCE",
+    null,
+    null,
+    null
+   ],
+   [
+    "No encounter in period",
+    null,
+    null,
+    null
+   ],
+   [
+    "UnitedHealthcare",
+    null,
+    null,
+    null
+   ]
+  ],
+  "saved_at": "2026-12-09T15:49:49+00:00",
+  "version": 1
+ }
+]

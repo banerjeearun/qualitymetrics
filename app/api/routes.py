@@ -4,6 +4,13 @@ Human-in-the-loop approval:
   POST /api/spec  question (+ optional edit feedback on a previous spec) -> MetricSpec. No DB access.
   POST /api/run   the analyst-APPROVED spec -> re-validated in code -> SQL agent -> guardrail -> result.
 Nothing touches the database until /api/run is called with approved=true.
+
+Metric library (memory across sessions):
+  GET  /api/library            saved metrics (newest first)
+  POST /api/library            save an approved spec + its guardrail-approved SQL (re-checked, re-run)
+  POST /api/library/{id}/run   re-run a saved metric's SQL through the guardrail (no LLM)
+  /api/run fast path: if the approved spec has the same definition as the saved metric it came from,
+  the saved SQL is reused and the SQL agent is skipped.
 """
 
 from __future__ import annotations
@@ -17,10 +24,14 @@ import time
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel
 
-from app import observability
+import duckdb
+
+from app import db, observability
 from app.agents.spec_agent import run_spec_agent, validate_spec
-from app.agents.sql_agent import run_sql_agent
+from app.agents.sql_agent import REQUIRED_COLUMNS, _schema_for_guard, run_sql_agent
+from app.guardrails.sql_guard import postprocess, validate
 from app.models import MetricSpec
+from app.tools import library
 from app.tools.chart import build_chart
 
 log = logging.getLogger("qualitymetrics")
@@ -95,6 +106,16 @@ async def run_metric(req: RunRequest) -> dict:
         raise HTTPException(400, "Spec failed validation: " + "; ".join(problems))
     event("approved", name=spec.name, edited=req.edited)
 
+    saved = library.get(spec.library_metric_id) if spec.library_metric_id else None
+    if saved and definition_key(saved["spec"]) == definition_key(spec.model_dump()):
+        with observability.step("run_saved", input={"library_metric_id": saved["id"]},
+                                session_id=req.session_id, tags=["api", "library"]):
+            out = execute_sql(saved["sql"], spec.name, spec.grouping)
+        out["reused"] = saved["id"]
+        out["notes"] = f"Same definition as library metric '{saved['name']}' (v{saved['version']}): reused its approved SQL, no SQL agent call."
+        event("run_saved", id=saved["id"], ok=out["ok"], ms=out.get("elapsed_ms"))
+        return out
+
     t0 = time.perf_counter()
     try:
         with observability.step("run", input=spec.model_dump(), session_id=req.session_id,
@@ -128,3 +149,90 @@ async def run_metric(req: RunRequest) -> dict:
         "usage": r.usage,
         "elapsed_ms": elapsed,
     }
+
+
+# ---------- shared helpers ----------
+def _crit_key(c: dict) -> tuple:
+    vf = c.get("value_filter") or {}
+    return (c["concept"], c["timing"], vf.get("op"), vf.get("value"))
+
+
+def definition_key(spec: dict) -> tuple:
+    """Everything that changes the number; ignores prose (name, messages, descriptions, assumptions)."""
+    return (
+        spec.get("age_min"), spec.get("age_max"), spec.get("alive_at_period_end"),
+        spec.get("require_encounter_in_period"), spec.get("numerator_match"),
+        spec.get("period_start"), spec.get("period_end"), spec.get("grouping"),
+        tuple(sorted(_crit_key(c) for c in spec.get("denominator", []))),
+        tuple(sorted(_crit_key(c) for c in spec.get("numerator", []))),
+        tuple(sorted(_crit_key(c) for c in spec.get("exclusions", []))),
+        tuple(sorted((cs["concept"], cs["table"], tuple(sorted(cs["codes"]))) for cs in spec.get("codes_used", []))),
+    )
+
+
+def execute_sql(sql: str, title: str, grouping: str) -> dict:
+    """Run stored SQL through the same guardrail + small-cell masking as agent SQL. No LLM."""
+    t0 = time.perf_counter()
+    guard = validate(sql, _schema_for_guard())
+    if not guard.ok:
+        return {"ok": False, "error": "Saved SQL failed the guardrail: " + guard.hint(), "attempts": []}
+    try:
+        res = db.run_query(guard.sql)
+    except (db.QueryTimeout, duckdb.Error) as e:
+        return {"ok": False, "error": f"Saved SQL failed to run: {str(e)[:300]}", "attempts": []}
+    if REQUIRED_COLUMNS - set(res.columns):
+        return {"ok": False, "error": f"Saved SQL returned columns {res.columns}.", "attempts": []}
+    g = postprocess(res.columns, res.rows, guard)
+    if g.blocked:
+        return {"ok": False, "error": g.message, "attempts": []}
+    group_col = None if grouping == "none" else (grouping if grouping in g.columns else g.columns[0])
+    elapsed = round((time.perf_counter() - t0) * 1000)
+    return {"ok": True, "sql": guard.sql, "notes": "", "columns": g.columns, "rows": g.rows,
+            "masked_rows": g.masked_rows, "message": g.message, "chart": build_chart(g, group_col, title),
+            "attempts": [{"outcome": "ok", "detail": "saved SQL re-checked by the guardrail", "sql": guard.sql,
+                          "ms": elapsed}],
+            "usage": {"requests": 0, "input_tokens": 0, "output_tokens": 0}, "elapsed_ms": elapsed}
+
+
+# ---------- metric library ----------
+class SaveRequest(BaseModel):
+    name: str
+    question: str
+    spec: MetricSpec
+    sql: str
+
+
+@router.get("/library", dependencies=[Depends(require_key)])
+def list_library() -> dict:
+    return {"metrics": library.list_metrics()}
+
+
+@router.post("/library", dependencies=[Depends(require_key)])
+def save_metric(req: SaveRequest) -> dict:
+    name = req.name.strip()[:120]
+    if not name:
+        raise HTTPException(400, "A name is required.")
+    if req.spec.status != "ready" or validate_spec(req.spec):
+        raise HTTPException(400, "Only a valid, approved (ready) spec can be saved.")
+    out = execute_sql(req.sql, name, req.spec.grouping)  # never store SQL that the guardrail rejects
+    if not out["ok"]:
+        raise HTTPException(400, out["error"])
+    try:
+        entry = library.save(name, req.question[:2000], req.spec.model_dump(), out["sql"], out["columns"], out["rows"])
+    except library.LibraryConflict as e:
+        raise HTTPException(409, str(e))
+    event("library_save", id=entry["id"], version=entry["version"])
+    return {"id": entry["id"], "version": entry["version"], "saved_at": entry["saved_at"]}
+
+
+@router.post("/library/{metric_id}/run", dependencies=[Depends(require_key)])
+def run_saved(metric_id: str) -> dict:
+    saved = library.get(metric_id)
+    if not saved:
+        raise HTTPException(404, "No saved metric with that id.")
+    with observability.step("run_saved", input={"library_metric_id": metric_id}, tags=["api", "library"]):
+        out = execute_sql(saved["sql"], saved["name"], saved["spec"].get("grouping", "none"))
+    out.update(reused=metric_id, name=saved["name"], spec=saved["spec"], version=saved["version"],
+               notes=f"Library metric '{saved['name']}' v{saved['version']}, saved {saved['saved_at']}: approved SQL re-run, no LLM call.")
+    event("run_saved", id=metric_id, ok=out["ok"], ms=out.get("elapsed_ms"))
+    return out

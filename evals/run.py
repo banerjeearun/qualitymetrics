@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
 from collections import defaultdict
@@ -27,6 +28,9 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 load_dotenv()
+# Library items run against a fixed library file, never the live one.
+os.environ["LIBRARY_PATH"] = str(Path(__file__).parent / "library_fixture.json")
+os.environ.pop("LIBRARY_GCS_URI", None)
 
 from app import db, observability  # noqa: E402
 from app.agents.spec_agent import run_spec_agent, validate_spec  # noqa: E402
@@ -127,6 +131,8 @@ async def _trial(item: dict, trial: int, gold: dict | None) -> dict:
     elif spec.status != "ready":
         rec["pass"] = spec.status in accept
         rec["reason"] = "" if rec["pass"] else f"status {spec.status}: {spec.message[:200]}"
+    elif item.get("expect_library_id") and spec.library_metric_id != item["expect_library_id"]:
+        rec["reason"] = f"library_metric_id {spec.library_metric_id!r}, expected {item['expect_library_id']!r}"
     elif problems := validate_spec(spec):
         rec["reason"] = "spec invalid: " + "; ".join(problems)
     else:
