@@ -6,8 +6,8 @@
 
 # data
 data/raw/
-tools/
-output/
+/tools/
+/output/
 
 # python
 __pycache__/
