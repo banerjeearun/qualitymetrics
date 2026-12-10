@@ -97,17 +97,22 @@ def slugify(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:60] or "metric"
 
 
+def _live() -> list[dict]:
+    """Entries that have not been deleted (deletes are soft: the entry stays in the file with deleted_at)."""
+    return [e for e in _entries() if not e.get("deleted_at")]
+
+
 def list_metrics() -> list[dict]:
     """Summaries, newest first (no SQL / full spec)."""
     out = []
-    for e in sorted(_entries(), key=lambda e: e["saved_at"], reverse=True):
+    for e in sorted(_live(), key=lambda e: e["saved_at"], reverse=True):
         out.append({k: e.get(k) for k in ("id", "name", "question", "saved_at", "version", "columns", "rows")}
                    | {"grouping": e["spec"].get("grouping")})
     return out
 
 
 def get(metric_id: str) -> dict | None:
-    return next((e for e in _entries() if e["id"] == metric_id), None)
+    return next((e for e in _live() if e["id"] == metric_id), None)
 
 
 def save(name: str, question: str, spec: dict, sql: str, columns: list[str], rows: list) -> dict:
@@ -131,6 +136,25 @@ def save(name: str, question: str, spec: dict, sql: str, columns: list[str], row
         _invalidate()
         return entry
     raise LibraryConflict("Could not save: the library changed repeatedly. Try again.")
+
+
+def delete(metric_id: str, by: str | None = None) -> bool:
+    """Soft delete: hide the metric from list/get/search but keep it (and who deleted it) in the file.
+    Saving a metric with the same name later brings it back as a new version."""
+    for _ in range(4):
+        _invalidate()
+        entries, gen = _read()
+        target = next((e for e in entries if e["id"] == metric_id and not e.get("deleted_at")), None)
+        if target is None:
+            return False
+        target = {**target, "deleted_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "deleted_by": by}
+        try:
+            _write([target if e["id"] == metric_id else e for e in entries], gen)
+        except LibraryConflict:
+            continue
+        _invalidate()
+        return True
+    raise LibraryConflict("Could not delete: the library changed repeatedly. Try again.")
 
 
 STOPWORDS = {"the", "a", "an", "of", "for", "in", "on", "to", "and", "or", "with", "by", "among", "who",
@@ -157,7 +181,7 @@ def search(query: str, limit: int = 3, cutoff: float = 50) -> list[dict]:
     if not q:
         return []
     scored = []
-    for e in _entries():
+    for e in _live():
         score = 100 * len(q & _stems(_doc(e))) / len(q)
         if score >= cutoff:
             scored.append((score, e))

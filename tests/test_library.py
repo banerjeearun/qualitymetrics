@@ -121,3 +121,24 @@ def test_changed_definition_does_not_use_fast_path(client, monkeypatch):
     changed = {**SPEC, "library_metric_id": "a1c-testing", "grouping": "gender"}
     r = client.post("/api/run", json={"question": "q", "spec": changed, "approved": True})
     assert called.get("yes") and r.status_code == 502
+
+
+def test_soft_delete_hides_but_keeps_entry():
+    library.save("A1c testing", "q", SPEC, "SELECT 1", [], [])
+    assert library.delete("a1c-testing", by="me@columbia.edu")
+    assert library.list_metrics() == [] and library.get("a1c-testing") is None and library.search("a1c testing") == []
+    raw, _ = library._read()
+    assert raw[0]["deleted_at"] and raw[0]["deleted_by"] == "me@columbia.edu"  # kept for audit/undo
+    assert not library.delete("a1c-testing")  # already deleted
+    e = library.save("A1c testing", "q", SPEC, "SELECT 2", [], [])  # saving again brings it back
+    assert e["version"] == 2 and "deleted_at" not in e and library.get("a1c-testing")
+
+
+def test_api_delete(client):
+    client.post("/api/library", json={"name": "A1c testing", "question": "q", "spec": SPEC, "sql": GOLD_Q01})
+    r = client.delete("/api/library/a1c-testing",
+                      headers={"X-Goog-Authenticated-User-Email": "accounts.google.com:me@columbia.edu"})
+    assert r.status_code == 200 and client.get("/api/library").json()["metrics"] == []
+    assert library._read()[0][0]["deleted_by"] == "me@columbia.edu"
+    assert client.delete("/api/library/a1c-testing").status_code == 404
+    assert client.post("/api/library/a1c-testing/run").status_code == 404

@@ -57,8 +57,9 @@ A question takes about 1–1.5 minutes end to end: about 50 s to draft the defin
 | Evaluation | Offline eval suite (30 gold items with deterministic scoring) | `evals/gold.jsonl`, `evals/run.py` |
 | Evaluation | pass@1 and pass^k (k = 3) | `evals/run.py`, `evals/results/` |
 | Evaluation | Hill-climbing write-up (v1 0.881 / 0.821 → v2 and v3 1.000 / 1.000) | `evals/HILLCLIMB.md` |
+| Evaluation | Online evals: deterministic scores on every live trace (`spec_status`, `spec_valid`, `sql_attempts`, `guard_blocks`, `masked_share`, `result_ok`, `reused_saved_sql`) and the human decision (`approved` / `approved_after_edit` / `rejected`) on each session | `app/observability.py` (`score`), `app/api/routes.py` (`_score_result`) |
 | Observability | Tracing with OpenTelemetry into Langfuse (agent runs, tool calls, guardrail events, tokens and cost) | `app/observability.py` |
-| Memory and Context | Memory across sessions (metric library in GCS with versioning and optimistic locking; agent reuses saved definitions) | `app/tools/library.py`, `app/api/routes.py`, `app/agents/spec_agent.py` |
+| Memory and Context | Memory across sessions (metric library in GCS with versioning, optimistic locking and soft delete; agent reuses saved definitions) | `app/tools/library.py`, `app/api/routes.py`, `app/agents/spec_agent.py` |
 
 ## Run locally
 

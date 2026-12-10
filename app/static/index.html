@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QualityMetrics</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230f766e' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 3v18h18'/%3E%3Cpath d='M7 15l4-4 3 3 5-6'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Crect x='7' y='18' width='4.2' height='7' rx='1.4' fill='%23fff' opacity='.55'/%3E%3Crect x='13.9' y='14' width='4.2' height='11' rx='1.4' fill='%23fff' opacity='.8'/%3E%3Crect x='20.8' y='10' width='4.2' height='15' rx='1.4' fill='%23fff'/%3E%3Cpath d='M6.5 10.5l2.6 2.6 5-5.2' fill='none' stroke='%2399f6e4' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
@@ -31,10 +31,11 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
 
 /* header */
 .top { position: sticky; top: 0; z-index: 10; background: var(--surface); border-bottom: 1px solid var(--line); }
-.top .in { max-width: 960px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 14px; }
+.top .in { max-width: 1240px; margin: 0 auto; padding: 10px 20px; display: flex; align-items: center; gap: 14px; }
 .brand { display: flex; align-items: center; gap: 9px; font-weight: 600; font-size: 16px; white-space: nowrap; }
-.brand svg { color: var(--teal); flex: none; }
-.brand small { font-weight: 400; color: var(--ink-3); font-size: 13px; }
+.brand .logo { flex: none; }
+.brand span { display: flex; flex-direction: column; line-height: 1.15; }
+.brand small { font-weight: 400; color: var(--ink-3); font-size: 12px; }
 .snap { margin-left: auto; font: 12px var(--mono); color: var(--ink-3); white-space: nowrap; }
 .btn { text-decoration: none; display: inline-block; border: 1px solid var(--line-2); background: var(--surface); border-radius: 7px; padding: 7px 13px; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .btn:hover { border-color: var(--ink-3); }
@@ -44,10 +45,16 @@ code, .mono { font-family: var(--mono); font-size: .9em; }
 .btn.quiet:hover { background: var(--sunken); }
 .btn.danger { color: var(--bad); }
 .btn:disabled { opacity: .5; cursor: progress; }
-@media (max-width: 1180px) { .brand small { display: none; } }
+@media (max-width: 860px) { .brand small { display: none; } }
 @media (max-width: 720px) { .snap { display: none; } }
 
-main { max-width: 960px; margin: 0 auto; padding: 24px 20px 64px; display: flex; flex-direction: column; gap: 18px; }
+.layout { max-width: 1240px; margin: 0 auto; padding: 24px 20px 64px; display: grid; grid-template-columns: minmax(0,1fr) 330px; gap: 22px; align-items: start; }
+main { display: flex; flex-direction: column; gap: 18px; }
+aside.side { position: sticky; top: 74px; max-height: calc(100vh - 92px); overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+aside.side .panel { padding: 15px 16px; }
+aside.side h2 { font-size: 14px; font-weight: 600; margin: 0 0 2px; display: flex; align-items: center; gap: 8px; }
+aside.side h2 svg { color: var(--teal); flex: none; }
+@media (max-width: 980px) { .layout { grid-template-columns: minmax(0,1fr); } aside.side { position: static; max-height: none; } }
 .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px; }
 .panel > h2 { font-size: 16px; font-weight: 600; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .sub { color: var(--ink-3); font-size: 13.5px; margin: 0; }
@@ -150,27 +157,67 @@ details.trace > summary b { color: var(--ink); font-weight: 600; }
 .step pre { font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sunken); border: 1px solid var(--line); border-radius: 6px; padding: 9px; max-height: 280px; overflow: auto; margin: 6px 0 4px; color: var(--ink-2); }
 @media (max-width: 600px) { .step .arg, .step .ms { display: none; } }
 
-/* library */
-.lib table td { vertical-align: middle; }
-.lib .row-actions { white-space: nowrap; text-align: right; }
+/* approved bar, context line, trace summary */
+details.approved > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+details.approved > summary::-webkit-details-marker { display: none; }
+details.approved > summary .ok { width: 20px; height: 20px; border-radius: 50%; background: var(--teal); color: #fff; display: grid; place-items: center; font-size: 12px; flex: none; }
+details.approved > summary b { font-weight: 600; }
+details.approved > summary .view { margin-left: auto; color: var(--teal); font-size: 13px; }
+details.approved[open] > summary .view::after { content: " ▴"; } details.approved:not([open]) > summary .view::after { content: " ▾"; }
+details.approved dl.def { margin-top: 12px; }
+.context { color: var(--ink-3); font-size: 13.5px; margin: 2px 0 6px; }
+.tsum { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tsum span { font-size: 12.5px; background: var(--sunken); border: 1px solid var(--line); border-radius: 99px; padding: 2px 10px; color: var(--ink-2); white-space: nowrap; }
+.tsum span b { color: var(--ink); font-weight: 600; }
+.tsum span.zero { background: var(--teal-bg); border-color: transparent; color: var(--teal); }
+.tsum + details.trace { border-top: 0; margin-top: 8px; padding-top: 0; }
+.working .usual { color: var(--ink-3); font-size: 13px; }
+
+/* how-it-works strip */
+.how { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 0; margin: 4px 0 18px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.how div { padding: 11px 12px; font-size: 13px; color: var(--ink-2); background: var(--sunken); position: relative; }
+.how div + div { border-left: 1px solid var(--line); }
+.how b { display: flex; align-items: center; gap: 7px; font-size: 13.5px; color: var(--ink); margin-bottom: 2px; }
+.how svg { color: var(--teal); flex: none; }
+.how .m svg { color: var(--model); }
+@media (max-width: 720px) { .how { grid-template-columns: minmax(0,1fr) minmax(0,1fr); } .how div:nth-child(3) { border-left: 0; } .how div:nth-child(n+3) { border-top: 1px solid var(--line); } }
+
+/* library cards */
+.libcard { border: 1px solid var(--line); border-radius: 8px; padding: 10px 11px; margin-top: 9px; }
+.libcard .t { font-weight: 600; font-size: 13.5px; line-height: 1.35; }
+.libcard .meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 12.5px; color: var(--ink-3); margin: 3px 0 8px; }
+.libcard .rate { font: 600 15px var(--sans); color: var(--ink); }
+.libcard .acts { display: flex; gap: 6px; }
+.libcard .btn { padding: 4px 11px; font-size: 13px; }
+.facts { list-style: none; margin: 8px 0 0; padding: 0; font-size: 13px; color: var(--ink-2); }
+.facts li { display: flex; gap: 8px; padding: 4px 0; }
+.facts li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--teal); margin-top: 7px; flex: none; }
+.facts b { font-weight: 600; color: var(--ink); }
 .err { color: var(--bad); }
 </style>
 </head>
 <body>
 <header class="top"><div class="in">
   <div class="brand">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
-    QualityMetrics
+    <svg class="logo" width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0f766e"/><rect x="7" y="18" width="4.2" height="7" rx="1.4" fill="#fff" opacity=".55"/><rect x="13.9" y="14" width="4.2" height="11" rx="1.4" fill="#fff" opacity=".8"/><rect x="20.8" y="10" width="4.2" height="15" rx="1.4" fill="#fff"/><path d="M6.5 10.5l2.6 2.6 5-5.2" fill="none" stroke="#99f6e4" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <span>QualityMetrics<small>Clinical quality measures, reviewed by you</small></span>
   </div>
   <div class="snap">Synthea NY · 5,706 patients · as of 2026-12-07</div>
   <a class="btn quiet" href="https://github.com/banerjeearun/qualitymetrics" target="_blank" rel="noopener">GitHub</a>
   <button class="btn" id="reset">New question</button>
 </div></header>
 
+<div class="layout">
 <main>
   <section class="panel intro" id="intro">
     <h1>Describe a quality measure. Approve the definition. Get the rate.</h1>
-    <p>An agent turns your question into a precise measure definition with real clinical codes. You review and approve it before any data is touched. A second agent writes the SQL, which deterministic checks inspect before and after it runs. Groups with fewer than 11 patients are hidden.</p>
+    <p>Ask in plain English. Two AI agents do the work; you approve every definition, and code enforces the privacy rules.</p>
+    <div class="how">
+      <div class="m"><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>1 · Describe</b>A spec agent drafts the definition and finds the codes</div>
+      <div><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3"/><path d="M9 13l2 2 4-4"/></svg>2 · You approve</b>Edit or reject it before any data is touched</div>
+      <div class="m"><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>3 · Checked SQL</b>A SQL agent writes it; code checks it before and after</div>
+      <div><b><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>4 · Rate</b>Chart, table, SQL and a full trace</div>
+    </div>
     <div class="scope">
       <div><b>Covers:</b> type 2 diabetes, prediabetes, hypertension, A1c, blood pressure, BMI, LDL and total cholesterol, statins, diabetes medications, flu vaccine; by payer, gender, race, ethnicity, age band or county.</div>
       <div><b>Doesn't do:</b> lists of individual patients, names or ids, changes to data, or breakdowns by clinic (groups would be too small to show).</div>
@@ -199,12 +246,34 @@ details.trace > summary b { color: var(--ink); font-weight: 600; }
   <section class="panel hidden" id="specCard"></section>
   <section class="panel hidden" id="resultCard"></section>
 
-  <section class="panel lib" id="libCard">
-    <h2>Saved metrics <span class="sub" id="libMeta"></span></h2>
-    <p class="sub">Approved definitions you can re-run with identical SQL (no model call) or adapt.</p>
-    <div id="libList" style="margin-top:10px"><span class="sub">Loading…</span></div>
-  </section>
 </main>
+
+<aside class="side" aria-label="Saved metrics and data facts">
+  <section class="panel" id="libCard">
+    <h2><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19V5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM19 19v2H6"/></svg>Saved metrics <span class="sub" id="libMeta"></span></h2>
+    <p class="sub">Re-run with the same approved SQL (no model call), or adapt.</p>
+    <div id="libList"><p class="sub" style="margin-top:9px">Loading…</p></div>
+  </section>
+  <section class="panel">
+    <h2><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"/></svg>About the data</h2>
+    <ul class="facts">
+      <li><span><b>Synthea</b> synthetic patients, New York (no real people)</span></li>
+      <li><span><b>5,706</b> patients · snapshot <b>2026-12-07</b></span></li>
+      <li><span>Default period: the <b>12 months</b> before the snapshot</span></li>
+      <li><span>Codes: SNOMED-CT, LOINC, RxNorm, CVX</span></li>
+    </ul>
+  </section>
+  <section class="panel">
+    <h2><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>Privacy rules</h2>
+    <ul class="facts">
+      <li><span>The models <b>never see patient rows</b>, only schema, codes and counts</span></li>
+      <li><span>Read-only database, one SELECT, <b>10 s</b> limit</span></li>
+      <li><span>No names, addresses or ids in any output</span></li>
+      <li><span>Groups with <b>fewer than 11</b> patients are hidden</span></li>
+    </ul>
+  </section>
+</aside>
+</div>
 
 <script>
 {
@@ -226,8 +295,8 @@ const TIMING = { active_in_period: "active during the period", during_period: "d
   most_recent_in_period: "most recent value in the period", ever_before_end: "any time before the period ends" };
 const fmtDate = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }); };
 
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+async function api(path, body, method) {
+  const r = await fetch(path, method ? { method } : body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(data.detail || `Request failed (HTTP ${r.status})`);
   return data;
@@ -238,10 +307,10 @@ function step(n) {
   [1, 2, 3].forEach(i => { $("st" + i).className = i < n ? "done" : i === n ? "on" : ""; });
 }
 
-function working(title, items) {
+function working(title, items, usual) {
   const w = $("work");
   w.classList.remove("hidden");
-  w.innerHTML = `<div class="working"><span class="spin"></span><div><b>${esc(title)}</b><span class="t">0s</span>
+  w.innerHTML = `<div class="working"><span class="spin"></span><div><b>${esc(title)}</b><span class="t">0s</span>${usual ? `<span class="usual"> · usually about ${esc(usual)}</span>` : ""}
     <ol>${items.map(i => `<li>${esc(i)}</li>`).join("")}</ol></div></div>`;
   const t0 = Date.now(), t = w.querySelector(".t");
   const h = setInterval(() => t.textContent = Math.round((Date.now() - t0) / 1000) + "s", 500);
@@ -252,6 +321,21 @@ function working(title, items) {
 /* ---------- trace ---------- */
 function shortArgs(a) {
   return Object.entries(a || {}).map(([k, v]) => typeof v === "string" ? `"${v}"` : `${k}=${v}`).join(", ");
+}
+function traceSummary(calls, usages) {
+  if (!calls || !calls.length) return "";
+  const u = (usages || []).filter(Boolean);
+  const reqs = u.reduce((a, x) => a + (x.requests || 0), 0), toks = u.reduce((a, x) => a + (x.input_tokens || 0) + (x.output_tokens || 0), 0);
+  const checks = calls.filter(c => (ROLE[c.agent] || ["code"])[0] === "code").length;
+  const blocked = calls.filter(c => c.agent === "guardrail" && c.status === "bad").length;
+  const ms = calls.reduce((a, c) => a + (c.ms || 0), 0);
+  return `<div class="tsum">
+    <span${reqs ? "" : ' class="zero"'}><b>${reqs}</b> model call${reqs !== 1 ? "s" : ""}</span>
+    <span><b>${checks}</b> code check${checks !== 1 ? "s" : ""}</span>
+    ${blocked ? `<span><b>${blocked}</b> SQL draft${blocked !== 1 ? "s" : ""} blocked and retried</span>` : ""}
+    <span class="zero">model saw <b>0</b> patient rows</span>
+    <span><b>${(ms / 1000).toFixed(1)} s</b> total</span>
+    ${toks ? `<span><b>${toks.toLocaleString()}</b> tokens</span>` : ""}</div>`;
 }
 function traceHtml(calls, title) {
   if (!calls || !calls.length) return "";
@@ -278,10 +362,10 @@ async function draft(body, btn) {
   $("resultCard").classList.add("hidden");
   step(1);
   const stop = working("The spec agent is drafting the definition", ["searches saved metrics", "reads the schema and privacy rules",
-    "looks up the clinical codes that exist in this data", "writes a structured definition, which code then validates"]);
+    "looks up the clinical codes that exist in this data", "writes a structured definition, which code then validates"], "50 s");
   try {
     const d = await api("/api/spec", body);
-    state.spec = d.spec; state.specTrace = d.trace || [];
+    state.spec = d.spec; state.specTrace = d.trace || []; state.specResp = d; state.specUsage = d.usage;
     renderSpec(d);
   } catch (e) {
     $("specCard").classList.remove("hidden");
@@ -294,23 +378,10 @@ function crit(c) {
   return `<li>${esc(c.description)}${v} <span class="when">· ${esc(TIMING[c.timing] || c.timing)}</span></li>`;
 }
 
-function renderSpec(d) {
-  const s = d.spec, card = $("specCard");
-  step(2);
-  card.classList.remove("hidden");
-  const ready = s.status === "ready" && !(d.problems || []).length;
-  const notice = s.status === "refused" ? `<div class="note bad">${esc(s.message)}</div>`
-    : s.status === "needs_clarification" ? `<div class="note warn">${esc(s.message)}</div>` : "";
+function defHtml(s) {
   const ages = s.age_min != null || s.age_max != null ? `ages ${s.age_min ?? 0}${s.age_max != null ? "–" + s.age_max : "+"}` : "";
   const flags = [ages, s.alive_at_period_end ? "alive at period end" : "", s.require_encounter_in_period ? "at least one visit in the period" : ""].filter(Boolean).join(" · ");
-  const hasDef = s.codes_used.length || s.denominator.length || s.age_min != null;
-  card.innerHTML = `
-    <h2>${esc(s.name || "Definition")} <span class="pill ${esc(s.status)}">${esc(s.status.replace("_", " "))}</span>
-      ${s.library_metric_id ? `<span class="pill lib">reuses saved: ${esc(s.library_metric_id)}</span>` : ""}</h2>
-    ${notice}
-    ${s.status === "ready" ? `<p class="summary">${esc(s.message)}</p>` : ""}
-    ${(d.problems || []).length ? `<div class="note bad">Validation failed: ${d.problems.map(esc).join("; ")}</div>` : ""}
-    ${hasDef ? `<dl class="def">
+  return `<dl class="def">
       <dt>Population</dt><dd>${esc(s.population)}${flags ? `<div class="when">${esc(flags)}</div>` : ""}
         ${s.denominator.length ? `<ul>${s.denominator.map(crit).join("")}</ul>` : ""}</dd>
       <dt>Counted</dt><dd>${s.numerator.length > 1 ? `<div class="when">${s.numerator_match === "any" ? "any of these" : "all of these"}</div>` : ""}<ul>${s.numerator.map(crit).join("") || "<li class='when'>none</li>"}</ul></dd>
@@ -319,7 +390,36 @@ function renderSpec(d) {
       <dt>Grouped by</dt><dd>${esc(s.grouping === "none" ? "no grouping (one overall rate)" : s.grouping.replace("_", " "))}</dd>
       <dt>Codes</dt><dd><div class="chips">${s.codes_used.flatMap(cs => cs.codes.map((c, i) =>
         `<span class="chip" title="${esc(cs.concept)}"><span class="mono">${esc(cs.system)} ${esc(c)}</span>${esc(cs.descriptions[i] || cs.concept)}</span>`)).join("")}</div></dd>
-    </dl>` : ""}
+    </dl>`;
+}
+
+const periodText = s => `${fmtDate(s.period_start)} – ${fmtDate(s.period_end)}`;
+const groupText = g => g === "none" ? "overall rate" : "by " + g.replace("_", " ");
+
+function renderApproved() {
+  const s = state.spec, card = $("specCard");
+  card.classList.remove("hidden");
+  card.innerHTML = `<details class="approved"><summary><span class="ok">✓</span><span>Approved definition: <b>${esc(s.name)}</b></span>
+    <span class="sub">${esc(groupText(s.grouping))} · ${esc(periodText(s))}</span><span class="view">View definition</span></summary>
+    ${s.status === "ready" ? `<p class="summary">${esc(s.message)}</p>` : ""}${defHtml(s)}
+    ${s.assumptions.length ? `<div class="check"><h3>Assumptions you approved</h3><ol>${s.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ol></div>` : ""}</details>`;
+}
+
+function renderSpec(d) {
+  const s = d.spec, card = $("specCard");
+  step(2);
+  card.classList.remove("hidden");
+  const ready = s.status === "ready" && !(d.problems || []).length;
+  const notice = s.status === "refused" ? `<div class="note bad">${esc(s.message)}</div>`
+    : s.status === "needs_clarification" ? `<div class="note warn">${esc(s.message)}</div>` : "";
+  const hasDef = s.codes_used.length || s.denominator.length || s.age_min != null;
+  card.innerHTML = `
+    <h2>${esc(s.name || "Definition")} <span class="pill ${esc(s.status)}">${esc(s.status.replace("_", " "))}</span>
+      ${s.library_metric_id ? `<span class="pill lib">reuses saved: ${esc(s.library_metric_id)}</span>` : ""}</h2>
+    ${notice}
+    ${s.status === "ready" ? `<p class="summary">${esc(s.message)}</p>` : ""}
+    ${(d.problems || []).length ? `<div class="note bad">Validation failed: ${d.problems.map(esc).join("; ")}</div>` : ""}
+    ${hasDef ? defHtml(s) : ""}
     ${s.assumptions.length ? `<div class="check"><h3>Check before approving</h3><ol>${s.assumptions.map(a => `<li>${esc(a)}</li>`).join("")}</ol></div>` : ""}
     ${traceHtml(state.specTrace, "How this definition was made")}
     <div class="actions">
@@ -345,22 +445,24 @@ function renderSpec(d) {
 async function approve() {
   $("approve").disabled = true;
   const stop = working("Running the approved definition", ["the SQL agent writes one query from the approved definition only",
-    "the guardrail checks it before it runs", "DuckDB runs it read-only", "groups with fewer than 11 patients are hidden"]);
+    "the guardrail checks it before it runs", "DuckDB runs it read-only", "groups with fewer than 11 patients are hidden"], "40 s");
   try {
     const d = await api("/api/run", { question: state.question, spec: state.spec, approved: true, edited: !!state.edited, session_id: state.session_id });
     const human = [{ agent: "you", name: state.edited ? "approved (after edits)" : "approved", args: {}, gist: "definition sent to the SQL agent", detail: "Nothing touched the data before this step.", ms: 0, status: "ok" }];
-    renderResult(d, [...state.specTrace, ...human, ...(d.trace || [])], d.ok && !d.reused ? state.spec.name : null);
+    if (d.ok) renderApproved();
+    renderResult(d, [...state.specTrace, ...human, ...(d.trace || [])], d.ok && !d.reused ? state.spec.name : null,
+                 [state.specUsage, d.usage]);
   } catch (e) {
     $("resultCard").classList.remove("hidden"); $("resultCard").innerHTML = `<p class="err">${esc(e.message)}</p>`;
   } finally { stop(); if ($("approve")) $("approve").disabled = false; }
 }
 
-function renderResult(d, trace, saveName) {
+function renderResult(d, trace, saveName, usages) {
   const card = $("resultCard");
   step(3);
   card.classList.remove("hidden");
   if (!d.ok) {
-    card.innerHTML = `<h2>No result</h2><div class="note bad">${esc(d.error)}</div>${traceHtml(trace, "What happened")}`;
+    card.innerHTML = `<h2>No result</h2><div class="note bad">${esc(d.error)}</div>${traceSummary(trace, usages)}${traceHtml(trace, "What happened")}`;
     return;
   }
   const cols = d.columns, iD = cols.indexOf("denominator"), iN = cols.indexOf("numerator"), iR = cols.indexOf("rate_pct");
@@ -371,8 +473,10 @@ function renderResult(d, trace, saveName) {
   const table = `<div class="scroll"><table><tr>${cols.map((c, i) => `<th class="${i || !grouped ? "n" : ""}">${esc(c.replace("_", " "))}</th>`).join("")}</tr>
     ${d.rows.map(r => `<tr>${r.map((v, i) => i === 0 && grouped ? `<td>${esc(v)}</td>` : v == null ? `<td class="n masked">&lt;11</td>`
       : `<td class="n">${esc(typeof v === "number" ? v.toLocaleString() : v)}${i === iR ? "%" : ""}</td>`).join("")}</tr>`).join("")}</table></div>`;
+  const sp = d.spec || state.spec;
   card.innerHTML = `
     <h2>${esc((d.spec && d.spec.name) || (state.spec && state.spec.name) || d.name || "Result")}${d.reused ? ` <span class="pill lib">saved SQL reused · no model call</span>` : ""}</h2>
+    ${sp ? `<p class="context">${esc([...new Set(sp.codes_used.map(c => c.concept))].join(" · "))} · ${esc(groupText(sp.grouping))} · ${esc(periodText(sp))}</p>` : ""}
     ${head}
     ${hid ? `<p class="sub">${hid} group${hid !== 1 ? "s" : ""} hidden because ${hid !== 1 ? "they have" : "it has"} fewer than 11 patients (CMS small-cell rule).</p>` : ""}
     ${d.chart ? `<div id="chart"></div>` : ""}
@@ -381,7 +485,7 @@ function renderResult(d, trace, saveName) {
     <details class="sql"><summary>SQL that ran (approved by the guardrail)</summary><pre><button class="btn copy" id="copySql">Copy</button>${esc(d.sql)}</pre>
       ${d.notes && !d.reused ? `<p class="sub" style="margin-top:6px">${esc(d.notes)}</p>` : ""}</details>
     ${saveName ? `<div class="save"><input id="saveName" value="${esc(saveName)}" aria-label="Name for the saved metric"><button class="btn" id="saveBtn">Save to library</button><span class="sub" id="saveStatus"></span></div>` : ""}
-    ${traceHtml(trace, "How this result was made")}`;
+    ${traceSummary(trace, usages)}${traceHtml(trace, "How this result was made")}`;
   if (d.chart) { const el = $("chart");
     vegaEmbed(el, { ...d.chart, width: Math.max(el.clientWidth, 280), autosize: { type: "fit-x", contains: "padding" } },
       { actions: false, renderer: "svg" }).catch(() => { el.innerHTML = `<p class="sub">Chart unavailable; the table below has the same numbers.</p>`; }); }
@@ -414,12 +518,18 @@ async function loadLibrary() {
   try {
     const ms = (await api("/api/library")).metrics || [];
     $("libMeta").textContent = ms.length ? `· ${ms.length}` : "";
-    $("libList").innerHTML = !ms.length ? `<span class="sub">Nothing saved yet. After a run, use “Save to library” under the result.</span>`
-      : `<div class="scroll"><table><tr><th>Metric</th><th>Grouped by</th><th class="n">Rate when saved</th><th>Saved</th><th></th></tr>
-        ${ms.map(m => `<tr><td><b>${esc(m.name)}</b> <span class="sub">v${esc(m.version)}</span></td><td>${esc(m.grouping)}</td>
-          <td class="n">${libHeadline(m)}</td><td class="sub">${esc(fmtDate(m.saved_at.slice(0, 10)))}</td>
-          <td class="row-actions"><button class="btn" data-run="${esc(m.id)}">Run</button> <button class="btn quiet" data-adapt="${esc(m.name)}">Adapt</button></td></tr>`).join("")}</table></div>`;
+    $("libList").innerHTML = !ms.length ? `<p class="sub" style="margin-top:9px">Nothing saved yet. After a run, use “Save to library” under the result.</p>`
+      : ms.map(m => `<div class="libcard"><div class="t">${esc(m.name)}</div>
+          <div class="meta"><span class="rate">${libHeadline(m)}</span><span>by ${esc(String(m.grouping).replace("_", " "))} · v${esc(m.version)} · ${esc(fmtDate(m.saved_at.slice(0, 10)))}</span></div>
+          <div class="acts"><button class="btn" data-run="${esc(m.id)}">Run</button><button class="btn quiet" data-adapt="${esc(m.name)}">Adapt</button>
+            <button class="btn quiet danger" style="margin-left:auto" data-del="${esc(m.id)}" data-name="${esc(m.name)}" aria-label="Delete ${esc(m.name)}">Delete</button></div></div>`).join("");
     document.querySelectorAll("[data-run]").forEach(b => b.onclick = () => runSaved(b.dataset.run, b));
+    document.querySelectorAll("[data-del]").forEach(b => b.onclick = async () => {
+      if (!confirm(`Delete the saved metric "${b.dataset.name}"? It disappears from the library for everyone.`)) return;
+      b.disabled = true;
+      try { await api(`/api/library/${encodeURIComponent(b.dataset.del)}`, undefined, "DELETE"); loadLibrary(); }
+      catch (e) { b.disabled = false; alert(e.message); }
+    });
     document.querySelectorAll("[data-adapt]").forEach(b => b.onclick = () => {
       $("question").value = `Use the saved metric "${b.dataset.adapt}", but `; $("question").focus(); window.scrollTo({ top: 0, behavior: "smooth" }); });
   } catch (e) { $("libList").innerHTML = `<span class="sub">The library is unavailable right now.</span>`; }
@@ -429,10 +539,10 @@ async function runSaved(id, btn) {
   btn.disabled = true;
   $("intro").classList.add("hidden"); $("specCard").classList.add("hidden");
   state = { traceOpen: state.traceOpen };
-  const stop = working("Re-running a saved metric", ["loads the approved SQL", "the guardrail checks it again", "DuckDB runs it read-only", "small groups are hidden"]);
+  const stop = working("Re-running a saved metric", ["loads the approved SQL", "the guardrail checks it again", "DuckDB runs it read-only", "small groups are hidden"], "1 s");
   try {
     const d = await api(`/api/library/${encodeURIComponent(id)}/run`, {});
-    renderResult(d, d.trace || [], null);
+    renderResult(d, d.trace || [], null, [d.usage]);
   } catch (e) { $("resultCard").classList.remove("hidden"); $("resultCard").innerHTML = `<p class="err">${esc(e.message)}</p>`; }
   finally { stop(); btn.disabled = false; }
 }

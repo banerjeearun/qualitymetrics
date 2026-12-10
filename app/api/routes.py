@@ -81,13 +81,17 @@ async def make_spec(req: SpecRequest) -> dict:
         with observability.step("spec_edit" if req.feedback else "spec", input=req.question,
                                 session_id=req.session_id, tags=["api"]) as obs:
             spec, run, usage = await run_spec_agent(req.question[:2000], feedback)
+            problems = validate_spec(spec)
             if obs:
                 obs.update(output=spec.model_dump(), metadata={"status": spec.status})
+            observability.score("spec_status", spec.status, data_type="CATEGORICAL")
+            observability.score("spec_valid", float(not problems), data_type="BOOLEAN",
+                                comment="; ".join(problems) or None)
+            observability.score("reuses_library", float(bool(spec.library_metric_id)), data_type="BOOLEAN")
     except Exception as e:  # model/provider failure: tell the user, don't 500 silently
         event("spec_error", error=f"{type(e).__name__}: {e}")
         raise HTTPException(502, f"The spec agent failed: {type(e).__name__}. Please try again.")
     elapsed = round((time.perf_counter() - t0) * 1000)
-    problems = validate_spec(spec)
     event("spec", status=spec.status, edit=bool(req.feedback), ms=elapsed, **usage)
     return {"spec": spec.model_dump(), "problems": problems, "usage": usage, "elapsed_ms": elapsed, "trace": run.calls,
             "lookups": [{"term": l["term"], "alias": (l["alias_match"] or {}).get("concept")} for l in run.lookups]}
@@ -98,6 +102,10 @@ async def run_metric(req: RunRequest) -> dict:
     spec = req.spec
     if not req.approved:
         event("rejected", name=spec.name)
+        with observability.step("rejected", input={"name": spec.name}, session_id=req.session_id, tags=["api"]):
+            observability.score("human_decision", "rejected", data_type="CATEGORICAL")
+        if req.session_id:
+            observability.score("human_decision", "rejected", data_type="CATEGORICAL", session_id=req.session_id)
         return {"ok": False, "error": "Spec was not approved; nothing was run."}
     if spec.status != "ready":
         raise HTTPException(400, f"Spec status is '{spec.status}', not 'ready'.")
@@ -105,12 +113,17 @@ async def run_metric(req: RunRequest) -> dict:
     if problems:
         raise HTTPException(400, "Spec failed validation: " + "; ".join(problems))
     event("approved", name=spec.name, edited=req.edited)
+    decision = "approved_after_edit" if req.edited else "approved"
+    if req.session_id:
+        observability.score("human_decision", decision, data_type="CATEGORICAL", session_id=req.session_id)
 
     saved = library.get(spec.library_metric_id) if spec.library_metric_id else None
     if saved and definition_key(saved["spec"]) == definition_key(spec.model_dump()):
         with observability.step("run_saved", input={"library_metric_id": saved["id"]},
                                 session_id=req.session_id, tags=["api", "library"]):
             out = execute_sql(saved["sql"], spec.name, spec.grouping)
+            _score_result(out.get("ok"), 0, 0, out.get("masked_rows", 0), len(out.get("rows") or []), reused=True,
+                          decision=decision)
         out["reused"] = saved["id"]
         out["notes"] = f"Same definition as library metric '{saved['name']}' (v{saved['version']}): reused its approved SQL, no SQL agent call."
         event("run_saved", id=saved["id"], ok=out["ok"], ms=out.get("elapsed_ms"))
@@ -124,6 +137,9 @@ async def run_metric(req: RunRequest) -> dict:
             if obs:
                 obs.update(output={"ok": r.ok, "sql": r.sql, "attempts": [a.outcome for a in r.attempts],
                                    "rows": r.result.rows if r.ok else None, "error": r.error or None})
+            _score_result(r.ok, len(r.attempts), sum(a.outcome == "guard_blocked" for a in r.attempts),
+                          r.result.masked_rows if r.ok else 0, len(r.result.rows) if r.ok else 0, reused=False,
+                          decision=decision)
     except Exception as e:
         event("sql_error", error=f"{type(e).__name__}: {e}")
         raise HTTPException(502, f"The SQL agent failed: {type(e).__name__}. Please try again.")
@@ -154,6 +170,19 @@ async def run_metric(req: RunRequest) -> dict:
 
 
 # ---------- shared helpers ----------
+
+def _score_result(ok: bool, attempts: int, guard_blocks: int, masked: int, groups: int, *, reused: bool,
+                  decision: str) -> None:
+    """Online evals on one run trace (deterministic, no LLM judge)."""
+    observability.score("human_decision", decision, data_type="CATEGORICAL")
+    observability.score("result_ok", float(bool(ok)), data_type="BOOLEAN")
+    observability.score("reused_saved_sql", float(reused), data_type="BOOLEAN")
+    observability.score("sql_attempts", attempts, data_type="NUMERIC")
+    observability.score("guard_blocks", guard_blocks, data_type="NUMERIC")
+    if ok and groups:
+        observability.score("masked_share", round(masked / groups, 3), data_type="NUMERIC",
+                            comment=f"{masked} of {groups} groups hidden (<11)")
+
 def _crit_key(c: dict) -> tuple:
     vf = c.get("value_filter") or {}
     return (c["concept"], c["timing"], vf.get("op"), vf.get("value"))
@@ -241,6 +270,19 @@ def save_metric(req: SaveRequest) -> dict:
     return {"id": entry["id"], "version": entry["version"], "saved_at": entry["saved_at"]}
 
 
+@router.delete("/library/{metric_id}", dependencies=[Depends(require_key)])
+def delete_metric(metric_id: str, x_goog_authenticated_user_email: str | None = Header(default=None)) -> dict:
+    # Behind IAP, Google adds the signed-in user's email ("accounts.google.com:me@columbia.edu").
+    by = (x_goog_authenticated_user_email or "").split(":")[-1] or None
+    try:
+        if not library.delete(metric_id, by=by):
+            raise HTTPException(404, "No saved metric with that id.")
+    except library.LibraryConflict as e:
+        raise HTTPException(409, str(e))
+    event("library_delete", id=metric_id)
+    return {"deleted": metric_id}
+
+
 @router.post("/library/{metric_id}/run", dependencies=[Depends(require_key)])
 def run_saved(metric_id: str) -> dict:
     saved = library.get(metric_id)
@@ -248,6 +290,8 @@ def run_saved(metric_id: str) -> dict:
         raise HTTPException(404, "No saved metric with that id.")
     with observability.step("run_saved", input={"library_metric_id": metric_id}, tags=["api", "library"]):
         out = execute_sql(saved["sql"], saved["name"], saved["spec"].get("grouping", "none"))
+        _score_result(out.get("ok"), 0, 0, out.get("masked_rows", 0), len(out.get("rows") or []), reused=True,
+                      decision="approved_earlier")
     out.update(reused=metric_id, name=saved["name"], spec=saved["spec"], version=saved["version"],
                notes=f"Library metric '{saved['name']}' v{saved['version']}, saved {saved['saved_at']}: approved SQL re-run, no LLM call.")
     event("run_saved", id=metric_id, ok=out["ok"], ms=out.get("elapsed_ms"))
