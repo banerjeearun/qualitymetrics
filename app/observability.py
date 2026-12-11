@@ -85,5 +85,10 @@ def score(name: str, value: float | str, *, data_type: str, comment: str | None 
 
 
 def flush() -> None:
-    if _client is not None:
+    """Export queued spans and scores now. Never raises."""
+    if _client is None:
+        return
+    try:
         _client.flush()
+    except Exception as e:  # noqa: BLE001
+        log.warning("langfuse flush failed: %s", e)

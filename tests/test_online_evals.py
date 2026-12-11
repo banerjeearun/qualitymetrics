@@ -62,3 +62,24 @@ def test_scoring_failure_never_breaks_request(monkeypatch, client):
     monkeypatch.setattr(observability, "_client", Broken())
     r = client.post("/api/run", json={"question": "q", "spec": SPEC, "approved": False})
     assert r.status_code == 200
+
+
+def test_api_calls_flush_langfuse(monkeypatch):
+    """Cloud Run throttles CPU between requests, so each API call must flush before responding."""
+    from fastapi.testclient import TestClient
+    from app import main, observability
+    calls = []
+    monkeypatch.setattr(observability, "flush", lambda: calls.append(1))
+    c = TestClient(main.app)
+    c.get("/api/health")
+    assert calls == []          # GETs don't flush
+    c.delete("/api/library/does-not-exist", headers={"x-demo-key": __import__("os").getenv("DEMO_KEY", "")})
+    assert calls == [1]
+
+
+def test_flush_never_raises(monkeypatch):
+    from app import observability
+    class Boom:
+        def flush(self): raise RuntimeError("network down")
+    monkeypatch.setattr(observability, "_client", Boom())
+    observability.flush()

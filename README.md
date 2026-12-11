@@ -2,7 +2,7 @@
 
 Clinical quality measures from plain English. An analyst types a question such as *"What % of diabetic patients had an A1c test in the last 12 months, by payer?"*. A spec agent turns it into a precise measure definition with real clinical codes, and the analyst approves or edits that definition before any data is touched. A second agent then writes one SQL query from the approved definition. Deterministic guardrails check the query before it runs and mask small groups after it runs. The answer comes back as a rate, a chart, a table and a step-by-step trace. Approved metrics can be saved to a library and re-run later with no model call.
 
-**Live app:** https://qualitymetrics-git-4jmq6xcmua-ew.a.run.app
+**Live app:** https://qualitymetrics-git-177209096392.europe-west1.run.app
 Sign in with your **Columbia (LionMail) Google account**. Access is restricted to columbia.edu through Identity-Aware Proxy.
 
 Data: [Synthea](https://github.com/synthetichealth/synthea) synthetic patients (New York, 5,706 patients, seed 42), snapshot as of 2026-12-07. No real patient data is used.

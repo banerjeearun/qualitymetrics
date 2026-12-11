@@ -9,7 +9,8 @@ from dotenv import load_dotenv
 
 load_dotenv()  # local dev: .env (Cloud Run sets real env vars / secrets)
 
-from fastapi import FastAPI  # noqa: E402
+from fastapi import FastAPI, Request  # noqa: E402
+from fastapi.concurrency import run_in_threadpool  # noqa: E402
 from fastapi.responses import FileResponse  # noqa: E402
 
 from app import db, observability  # noqa: E402
@@ -21,6 +22,16 @@ STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="QualityMetrics")
 app.include_router(router)
+
+
+@app.middleware("http")
+async def flush_after_api_call(request: Request, call_next):
+    """Send traces and scores to Langfuse before the response goes out. Cloud Run only gives the
+    container CPU during a request, so anything left in the export queue would wait for the next one."""
+    response = await call_next(request)
+    if request.url.path.startswith("/api/") and request.method in ("POST", "DELETE"):
+        await run_in_threadpool(observability.flush)
+    return response
 
 
 @app.on_event("startup")
