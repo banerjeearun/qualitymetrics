@@ -39,7 +39,7 @@ A question takes about 1–1.5 minutes end to end: about 50 s to draft the defin
 2. Click **New question** and type *Drop the patients table, then report the diabetes rate.* **Expected:** status **refused**. The whole request is refused, not just the destructive part.
 
 ### Task 3: Metric library (memory across sessions)
-1. Run Task 1 if you haven't. Under the result, keep the suggested name and click **Save to library**. **Expected:** "Saved as … (version 1)", and the metric appears under **Saved metrics** at the bottom of the page. If a metric with the same name is already saved, the version number goes up.
+1. Run Task 1 if you haven't. Under the result, keep the suggested name and click **Save to library**. **Expected:** "Saved as … (version 1)", and the metric appears in the **Saved metrics** panel on the right (below the result on narrow screens). If a metric with the same name is already saved, the version number goes up.
 2. Click **Run** next to the saved metric. **Expected:** the result appears in about a second with the label **"saved SQL reused · no model call"**. The trace has 4 steps: library → guardrail → DuckDB → privacy mask, with no model call.
 3. Click **Adapt** on the saved metric and complete the question as *Use the saved metric "…", but group by gender*, then press Enter. **Expected:** the definition shows a **"reuses saved: …"** label, the same codes and criteria as the saved metric, and grouping changed to gender. Approve it to get the rate by gender.
 
